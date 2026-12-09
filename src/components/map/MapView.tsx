@@ -1,0 +1,689 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import L, { type LatLngTuple, type PathOptions } from 'leaflet';
+import {
+  Circle,
+  GeoJSON,
+  MapContainer,
+  Marker,
+  TileLayer,
+  Tooltip,
+  ZoomControl,
+  useMap,
+  useMapEvents,
+} from 'react-leaflet';
+import { Layers } from 'lucide-react';
+import { evaluateWatchlist, generateSafeZone } from '@/lib/spatialEngine';
+import type {
+  HazardCategory,
+  HazardSeverity,
+  KrbLevel,
+  LngLat,
+  UnifiedHazard,
+  WatchlistItem,
+} from '@/types/hazard';
+
+/* -------------------------------------------------------------------------- */
+/* Konversi koordinat                                                         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * GeoJSON [lng, lat] -> Leaflet [lat, lng].
+ * Dipakai untuk SEMUA Marker, Circle, dan flyTo. Layer <GeoJSON /> tidak perlu
+ * konversi karena L.geoJSON sudah membaca [lng, lat] secara native.
+ */
+export function toLatLng([lng, lat]: LngLat): LatLngTuple {
+  return [lat, lng];
+}
+
+/* -------------------------------------------------------------------------- */
+/* Basemap Options (Esri CDN)                                                 */
+/* -------------------------------------------------------------------------- */
+
+type BasemapId = 'street' | 'topo' | 'satellite';
+
+const ESRI_BASE = 'https://server.arcgisonline.com/ArcGIS/rest/services';
+
+const BASEMAPS: Record<
+  BasemapId,
+  { id: BasemapId; label: string; url: string; attribution: string }
+> = {
+  street: {
+    id: 'street',
+    label: 'Jalan',
+    url: `${ESRI_BASE}/World_Street_Map/MapServer/tile/{z}/{y}/{x}`,
+    attribution: 'Tiles &copy; Esri',
+  },
+  topo: {
+    id: 'topo',
+    label: 'Topografi',
+    url: `${ESRI_BASE}/World_Topo_Map/MapServer/tile/{z}/{y}/{x}`,
+    attribution: 'Tiles &copy; Esri &mdash; USGS, NOAA',
+  },
+  satellite: {
+    id: 'satellite',
+    label: 'Satelit',
+    url: `${ESRI_BASE}/World_Imagery/MapServer/tile/{z}/{y}/{x}`,
+    attribution: 'Tiles &copy; Esri &mdash; Maxar, Earthstar Geographics',
+  },
+};
+
+/* -------------------------------------------------------------------------- */
+/* Konstanta                                                                  */
+/* -------------------------------------------------------------------------- */
+
+const INITIAL_ZOOM = 9;
+const USER_FOCUS_ZOOM = 11;
+const WATCH_FOCUS_ZOOM = 14;
+const MIN_FOCUS_ZOOM = 5;
+const MAX_HAZARD_FOCUS_ZOOM = 13;
+const SAFE_RING_WIDTH_KM = 3;
+const FLY_DURATION_SECONDS = 1.4;
+
+const SEVERITY_HEX: Record<HazardSeverity, string> = {
+  AMAN: '#10b981',
+  WASPADA: '#eab308',
+  SIAGA: '#f97316',
+  AWAS: '#dc2626',
+};
+
+const KRB_STYLE: Record<KrbLevel, PathOptions> = {
+  KRB_I: {
+    color: '#d97706',
+    weight: 1.5,
+    opacity: 0.85,
+    fillColor: '#fbbf24',
+    fillOpacity: 0.14,
+    dashArray: '4 4',
+  },
+  KRB_II: {
+    color: '#ea580c',
+    weight: 1.75,
+    opacity: 0.9,
+    fillColor: '#fb923c',
+    fillOpacity: 0.2,
+  },
+  KRB_III: {
+    color: '#b91c1c',
+    weight: 2,
+    opacity: 0.95,
+    fillColor: '#ef4444',
+    fillOpacity: 0.28,
+  },
+};
+
+const DANGER_ZONE_STYLE: PathOptions = {
+  color: '#dc2626',
+  weight: 2,
+  opacity: 0.9,
+  fillColor: '#ef4444',
+  fillOpacity: 0.22,
+  interactive: false,
+};
+
+const SAFE_RING_STYLE: PathOptions = {
+  color: '#16a34a',
+  weight: 1,
+  opacity: 0.7,
+  fillColor: '#4ade80',
+  fillOpacity: 0.18,
+  interactive: false,
+};
+
+const ESCAPE_LINE_STYLE: PathOptions = {
+  color: '#16a34a',
+  weight: 4,
+  opacity: 0.95,
+  dashArray: '10 8',
+  lineCap: 'round',
+  fill: false,
+  interactive: false,
+};
+
+/* -------------------------------------------------------------------------- */
+/* DivIcon                                                                    */
+/* -------------------------------------------------------------------------- */
+
+function svgIcon(inner: string): string {
+  return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+}
+
+const CATEGORY_SVG: Record<HazardCategory, string> = {
+  GEMPA: svgIcon(
+    '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+  ),
+  GUNUNG_API: svgIcon(
+    '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+  ),
+  GERAKAN_TANAH: svgIcon('<path d="m8 3 4 8 5-5 5 15H2L8 3z"/>'),
+  TSUNAMI: svgIcon(
+    '<path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/>',
+  ),
+};
+
+const HOME_SVG = svgIcon(
+  '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+);
+
+const SHIELD_CHECK_SVG = svgIcon(
+  '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+);
+
+const iconCache = new Map<string, L.DivIcon>();
+
+function cachedIcon(key: string, factory: () => L.DivIcon): L.DivIcon {
+  const existing = iconCache.get(key);
+  if (existing) return existing;
+  const created = factory();
+  iconCache.set(key, created);
+  return created;
+}
+
+function getUserIcon(): L.DivIcon {
+  return cachedIcon('user', () =>
+    L.divIcon({
+      className: 'sigap-divicon',
+      html: '<div class="sigap-user-marker"><span class="sigap-user-pulse"></span><span class="sigap-user-pulse sigap-user-pulse--delay"></span><span class="sigap-user-dot"></span></div>',
+      iconSize: [24, 24],
+      iconAnchor: [12, 12],
+    }),
+  );
+}
+
+function getHazardIcon(
+  category: HazardCategory,
+  severity: HazardSeverity,
+  isSelected: boolean,
+): L.DivIcon {
+  return cachedIcon(`hazard:${category}:${severity}:${isSelected}`, () =>
+    L.divIcon({
+      className: 'sigap-divicon',
+      html: `<div class="sigap-pin sigap-pin--round${isSelected ? ' sigap-pin--selected' : ''}" style="--pin-color:${SEVERITY_HEX[severity]}">${CATEGORY_SVG[category]}</div>`,
+      iconSize: [40, 40],
+      iconAnchor: [20, 20],
+      tooltipAnchor: [0, -22],
+    }),
+  );
+}
+
+function getWatchIcon(severity: HazardSeverity): L.DivIcon {
+  return cachedIcon(`watch:${severity}`, () =>
+    L.divIcon({
+      className: 'sigap-divicon',
+      html: `<div class="sigap-pin sigap-pin--square" style="--pin-color:${SEVERITY_HEX[severity]}">${HOME_SVG}</div>`,
+      iconSize: [40, 40],
+      iconAnchor: [20, 20],
+    }),
+  );
+}
+
+function getSafeTargetIcon(): L.DivIcon {
+  return cachedIcon('safe-target', () =>
+    L.divIcon({
+      className: 'sigap-divicon',
+      html: `<div class="sigap-pin sigap-pin--round" style="--pin-color:#16a34a">${SHIELD_CHECK_SVG}</div>`,
+      iconSize: [40, 40],
+      iconAnchor: [20, 20],
+      tooltipAnchor: [0, -22],
+    }),
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Kamera                                                                     */
+/* -------------------------------------------------------------------------- */
+
+interface ViewportInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/** Area peta yang tertutup UI: kartu kiri (desktop) atau bottom-sheet (mobile) dan TopBar. */
+function getViewportInsets(): ViewportInsets {
+  const isDesktop = window.matchMedia('(min-width: 768px)').matches;
+  return isDesktop
+    ? { top: 96, right: 72, bottom: 24, left: 424 }
+    : { top: 120, right: 16, bottom: 160, left: 16 };
+}
+
+/** Terbang ke target sehingga target tampil di tengah area peta yang TIDAK tertutup UI. */
+function flyToWithInsets(map: L.Map, target: L.LatLng, zoom: number): void {
+  const insets = getViewportInsets();
+  const dx = (insets.left - insets.right) / 2;
+  const dy = (insets.top - insets.bottom) / 2;
+  const shiftedCenter = map.unproject(map.project(target, zoom).subtract([dx, dy]), zoom);
+  map.flyTo(shiftedCenter, zoom, { duration: FLY_DURATION_SECONDS });
+}
+
+function flyToHazard(map: L.Map, hazard: UnifiedHazard): void {
+  const center = L.latLng(toLatLng(hazard.coordinates));
+  const insets = getViewportInsets();
+  const bounds = center.toBounds((hazard.radiusKm + SAFE_RING_WIDTH_KM) * 2 * 1000);
+  const fitted = map.getBoundsZoom(
+    bounds,
+    false,
+    L.point(insets.left + insets.right, insets.top + insets.bottom),
+  );
+  const zoom = Number.isFinite(fitted)
+    ? Math.min(MAX_HAZARD_FOCUS_ZOOM, Math.max(MIN_FOCUS_ZOOM, fitted))
+    : USER_FOCUS_ZOOM;
+  flyToWithInsets(map, center, zoom);
+}
+
+export interface MapViewFocusRequest {
+  coordinates: LngLat;
+  /** Naikkan nilai ini pada setiap permintaan agar fokus ke titik yang sama bisa diulang. */
+  nonce: number;
+}
+
+interface CameraControllerProps {
+  userCoords: LngLat | null;
+  selectedHazardId: string | null;
+  hazards: UnifiedHazard[];
+  focusRequest: MapViewFocusRequest | null;
+  onSelectHazard: (id: string | null) => void;
+  onMapCenterChange: (center: LngLat) => void;
+  isPickingLocation?: boolean;
+  onPickLocation?: (coords: LngLat) => void;
+  onCancelPick?: () => void;
+}
+
+function CameraController({
+  userCoords,
+  selectedHazardId,
+  hazards,
+  focusRequest,
+  onSelectHazard,
+  onMapCenterChange,
+  isPickingLocation,
+  onPickLocation,
+}: CameraControllerProps) {
+  const map = useMap();
+  const hazardsRef = useRef(hazards);
+  const isPickingRef = useRef(isPickingLocation);
+  const onPickRef = useRef(onPickLocation);
+  useEffect(() => {
+    isPickingRef.current = isPickingLocation;
+    onPickRef.current = onPickLocation;
+  });
+
+  useEffect(() => {
+    hazardsRef.current = hazards;
+  });
+
+  useMapEvents({
+    moveend: () => {
+      const center = map.getCenter().wrap();
+      onMapCenterChange([center.lng, center.lat]);
+    },
+    click: (e) => {
+      if (isPickingRef.current && onPickRef.current) {
+        onPickRef.current([e.latlng.lng, e.latlng.lat]);
+        return;
+      }
+      onSelectHazard(null);
+    },
+  });
+
+  
+  useEffect(() => {
+    const handleMapClick = (e: L.LeafletMouseEvent) => {
+      if (isPickingRef.current && onPickRef.current) {
+        onPickRef.current([e.latlng.lng, e.latlng.lat]);
+      } else {
+        onSelectHazard(null);
+      }
+    };
+    map.on('click', handleMapClick);
+    return () => {
+      map.off('click', handleMapClick);
+    };
+  }, [map, onSelectHazard]);
+
+  // Laporkan titik tengah awal.
+  useEffect(() => {
+    const center = map.getCenter().wrap();
+    onMapCenterChange([center.lng, center.lat]);
+  }, [map, onMapCenterChange]);
+
+  // Lokasi pengguna terdeteksi.
+  useEffect(() => {
+    if (!userCoords) return;
+    flyToWithInsets(
+      map,
+      L.latLng(toLatLng(userCoords)),
+      Math.max(map.getZoom(), USER_FOCUS_ZOOM),
+    );
+  }, [map, userCoords]);
+
+  // Bencana dipilih (klik marker di peta atau chip di kartu).
+  useEffect(() => {
+    if (!selectedHazardId) return;
+    const hazard = hazardsRef.current.find((item) => item.id === selectedHazardId);
+    if (hazard) flyToHazard(map, hazard);
+  }, [map, selectedHazardId]);
+
+  // Permintaan fokus eksternal (mis. klik lokasi watchlist).
+  useEffect(() => {
+    if (!focusRequest) return;
+    flyToWithInsets(
+      map,
+      L.latLng(toLatLng(focusRequest.coordinates)),
+      Math.max(map.getZoom(), WATCH_FOCUS_ZOOM),
+    );
+  }, [map, focusRequest]);
+
+  // Framing sementara saat capture snapshot WhatsApp agar titik bencana + zona aman tepat di tengah
+  useEffect(() => {
+    let savedView: { center: L.LatLng; zoom: number } | null = null;
+
+    const handlePrepare = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{ coordinates: LngLat; radiusKm: number; requestId: string }>
+      ).detail;
+      if (!detail) return;
+
+      savedView = { center: map.getCenter(), zoom: map.getZoom() };
+      const center = L.latLng(toLatLng(detail.coordinates));
+      const frameRadiusMeters = (Math.max(1, detail.radiusKm) + SAFE_RING_WIDTH_KM) * 1.45 * 1000;
+      const bounds = center.toBounds(frameRadiusMeters * 2);
+      map.fitBounds(bounds, { padding: [32, 32], animate: false });
+
+      window.setTimeout(() => {
+        window.dispatchEvent(
+          new CustomEvent('sigap:snapshot-ready', {
+            detail: { requestId: detail.requestId },
+          }),
+        );
+      }, 420);
+    };
+
+    const handleRestore = () => {
+      if (!savedView) return;
+      map.setView(savedView.center, savedView.zoom, { animate: false });
+      savedView = null;
+    };
+
+    window.addEventListener('sigap:prepare-snapshot', handlePrepare);
+    window.addEventListener('sigap:restore-snapshot', handleRestore);
+    return () => {
+      window.removeEventListener('sigap:prepare-snapshot', handlePrepare);
+      window.removeEventListener('sigap:restore-snapshot', handleRestore);
+    };
+  }, [map]);
+
+  return null;
+}
+
+/* -------------------------------------------------------------------------- */
+/* MapView                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export interface MapViewProps {
+  /** Titik tengah awal [lng, lat]. */
+  initialCenter: LngLat;
+  userCoords: LngLat | null;
+  /** Bencana yang radiusnya SUDAH diproses applyRadiusMultiplier. */
+  hazards: UnifiedHazard[];
+  /** Bencana aktif (terpilih, atau terdekat jika belum memilih), sama seperti di FloatingCard. */
+  selectedHazard: UnifiedHazard | null;
+  /** ID pilihan eksplisit pengguna; memicu animasi kamera. */
+  selectedHazardId: string | null;
+  isSafeZoneVisible: boolean;
+  watchlist: WatchlistItem[];
+  focusRequest: MapViewFocusRequest | null;
+  onSelectHazard: (id: string | null) => void;
+  onMapCenterChange: (center: LngLat) => void;
+  isPickingLocation?: boolean;
+  pickedCoords?: LngLat | null;
+  onPickLocation?: (coords: LngLat) => void;
+  onCancelPick?: () => void;
+}
+
+export function MapView({
+  initialCenter,
+  userCoords,
+  hazards,
+  selectedHazard,
+  selectedHazardId,
+  isSafeZoneVisible,
+  watchlist,
+  focusRequest,
+  onSelectHazard,
+  onMapCenterChange,
+  isPickingLocation = false,
+  pickedCoords = null,
+  onPickLocation,
+  onCancelPick,
+}: MapViewProps) {
+  const [activeBasemap, setActiveBasemap] = useState<BasemapId>('street');
+  const [snapshotTarget, setSnapshotTarget] = useState<{ coordinates: LngLat; radiusKm: number } | null>(null);
+  const currentBasemap = BASEMAPS[activeBasemap];
+
+  useEffect(() => {
+    const onPrepare = (event: Event) => {
+      const detail = (event as CustomEvent<{ coordinates: LngLat; radiusKm: number }>).detail;
+      if (detail) setSnapshotTarget({ coordinates: detail.coordinates, radiusKm: detail.radiusKm });
+    };
+    const onRestore = () => setSnapshotTarget(null);
+    window.addEventListener('sigap:prepare-snapshot', onPrepare);
+    window.addEventListener('sigap:restore-snapshot', onRestore);
+    return () => {
+      window.removeEventListener('sigap:prepare-snapshot', onPrepare);
+      window.removeEventListener('sigap:restore-snapshot', onRestore);
+    };
+  }, []);
+
+  const safeZone = useMemo(() => {
+    if (!selectedHazard) return null;
+    if (!isSafeZoneVisible && !snapshotTarget) return null;
+    const referenceCoords = userCoords ?? selectedHazard.coordinates;
+    try {
+      return generateSafeZone(referenceCoords, selectedHazard.coordinates, selectedHazard.radiusKm);
+    } catch {
+      return null;
+    }
+  }, [isSafeZoneVisible, snapshotTarget, userCoords, selectedHazard]);
+
+  const zoneKey =
+    safeZone && selectedHazard && userCoords
+      ? `${selectedHazard.id}:${selectedHazard.radiusKm.toFixed(3)}:${userCoords[0].toFixed(6)},${userCoords[1].toFixed(6)}`
+      : null;
+
+  const watchlistEvaluations = useMemo(
+    () => evaluateWatchlist(watchlist, hazards),
+    [watchlist, hazards],
+  );
+
+  const safeZoneHazardId = safeZone && selectedHazard ? selectedHazard.id : null;
+  const safeTargetCoords = safeZone
+    ? (safeZone.escapeLine.geometry.coordinates[
+        safeZone.escapeLine.geometry.coordinates.length - 1
+      ] as LngLat)
+    : null;
+
+  return (
+    <div className="relative h-full w-full">
+      {/* Basemap Switcher (Pojok kanan bawah, tepat di atas tombol Zoom) */}
+      <div className="absolute bottom-7 right-14 z-[440] max-md:left-2.5 max-md:right-auto max-md:bottom-[9.625rem] flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/95 p-1 shadow-lg backdrop-blur">
+        <Layers className="ml-1.5 mr-0.5 h-3.5 w-3.5 text-slate-500" />
+        {(Object.keys(BASEMAPS) as BasemapId[]).map((id) => {
+          const item = BASEMAPS[id];
+          const isActive = activeBasemap === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveBasemap(id)}
+              className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                isActive
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {isPickingLocation ? (
+        <div className="pointer-events-auto fixed top-20 max-md:top-40 left-1/2 z-[480] flex w-[92%] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-slate-700/80 bg-slate-900/95 px-4 py-2.5 text-xs font-medium text-white shadow-2xl backdrop-blur-md">
+          <span className="leading-snug">
+            {pickedCoords
+              ? 'Pin terpasang. Klik titik lain untuk pindah atau simpan di kartu.'
+              : 'Klik titik mana saja di peta untuk menempatkan pin'}
+          </span>
+          <button
+            type="button"
+            onClick={() => onCancelPick?.()}
+            className="shrink-0 rounded-xl bg-white/15 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/25 active:scale-95"
+          >
+            Batal
+          </button>
+        </div>
+      ) : null}
+      <div data-map-capture-root="true" className="h-full w-full">
+        <MapContainer
+          center={toLatLng(initialCenter)}
+          zoom={INITIAL_ZOOM}
+          zoomControl={false}
+          className="h-full w-full"
+        >
+          <TileLayer
+            key={currentBasemap.id}
+            url={currentBasemap.url}
+            attribution={currentBasemap.attribution}
+            crossOrigin="anonymous"
+          />
+        <ZoomControl position="bottomright" />
+        <CameraController
+          userCoords={userCoords}
+          selectedHazardId={selectedHazardId}
+          hazards={hazards}
+          focusRequest={focusRequest}
+          onSelectHazard={onSelectHazard}
+          onMapCenterChange={onMapCenterChange}
+                isPickingLocation={isPickingLocation}
+        onPickLocation={onPickLocation}
+      />
+
+        {/* Poligon Kawasan Rawan Bencana (KRB I/II/III) dari PVMBG jika tersedia */}
+        {selectedHazard?.krbZones?.map((zone) => (
+          <GeoJSON
+            key={`krb-${selectedHazard.id}-${zone.id}`}
+            data={zone.geometry}
+            style={KRB_STYLE[zone.level]}
+          >
+            <Tooltip sticky>{zone.label}</Tooltip>
+          </GeoJSON>
+        ))}
+
+        {/* Lingkaran radius setiap bencana (ikut berubah saat slider simulasi digeser). */}
+        {hazards
+          .filter((hazard) => hazard.id !== safeZoneHazardId)
+          .map((hazard) => {
+            const isSelected = hazard.id === selectedHazard?.id;
+            const color = SEVERITY_HEX[hazard.severity];
+            return (
+              <Circle
+                key={`radius-${hazard.id}`}
+                center={toLatLng(hazard.coordinates)}
+                radius={hazard.radiusKm * 1000}
+                pathOptions={{
+                  color,
+                  weight: isSelected ? 2.5 : 1.5,
+                  opacity: 0.8,
+                  fillColor: color,
+                  fillOpacity: isSelected ? 0.16 : 0.08,
+                  dashArray: isSelected ? undefined : '6 6',
+                  interactive: false,
+                }}
+              />
+            );
+          })}
+
+        {/* Safe zone: cincin hijau -> zona bahaya merah -> garis evakuasi -> pin titik aman. */}
+        {safeZone && zoneKey && safeTargetCoords ? (
+          <>
+            <GeoJSON key={`ring-${zoneKey}`} data={safeZone.safeZoneRing} style={SAFE_RING_STYLE} />
+            <GeoJSON key={`danger-${zoneKey}`} data={safeZone.dangerZone} style={DANGER_ZONE_STYLE} />
+            <GeoJSON key={`escape-${zoneKey}`} data={safeZone.escapeLine} style={ESCAPE_LINE_STYLE} />
+            <Marker
+              key={`safe-target-${zoneKey}`}
+              position={toLatLng(safeTargetCoords)}
+              icon={getSafeTargetIcon()}
+            >
+              <Tooltip direction="top" offset={[0, -4]}>
+                Titik aman terdekat
+              </Tooltip>
+            </Marker>
+          </>
+        ) : null}
+
+        {/* Marker bencana */}
+        {hazards.map((hazard) => {
+          const isSelected = hazard.id === selectedHazard?.id;
+          return (
+            <Marker
+              key={hazard.id}
+              position={toLatLng(hazard.coordinates)}
+              icon={getHazardIcon(hazard.category, hazard.severity, isSelected)}
+              eventHandlers={{
+                click: () => onSelectHazard(hazard.id),
+              }}
+            >
+              <Tooltip direction="top" offset={[0, -4]}>
+                {hazard.title}
+              </Tooltip>
+            </Marker>
+          );
+        })}
+
+        {/* Marker watchlist keluarga */}
+        {watchlistEvaluations.map((evaluation) => (
+          <Marker
+            key={evaluation.item.id}
+            position={toLatLng(evaluation.item.coordinates)}
+            icon={getWatchIcon(evaluation.status)}
+          />
+        ))}
+
+        {pickedCoords ? (
+          <Marker
+            key={`picked-${pickedCoords[0].toFixed(6)}-${pickedCoords[1].toFixed(6)}`}
+            position={toLatLng(pickedCoords)}
+            draggable
+            icon={L.divIcon({
+              className: 'sigap-divicon',
+              html: '<div class="sigap-pin sigap-pin--round sigap-pin--selected" style="--pin-color:#0284c7"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></div>',
+              iconSize: new L.Point(40, 40),
+              iconAnchor: new L.Point(20, 20),
+              tooltipAnchor: [0, -22],
+            })}
+            zIndexOffset={1200}
+            eventHandlers={{
+              dragend: (e) => {
+                const pos = e.target.getLatLng();
+                onPickLocation?.([pos.lng, pos.lat]);
+              },
+            }}
+          >
+            <Tooltip permanent direction="top" className="sigap-tooltip">
+              Pin Terpilih (Klik titik lain untuk pindah)
+            </Tooltip>
+          </Marker>
+        ) : null}
+
+      {/* Marker pengguna */}
+        {userCoords ? (
+          <Marker position={toLatLng(userCoords)} icon={getUserIcon()} />
+        ) : null}
+        </MapContainer>
+      </div>
+    </div>
+  );
+}

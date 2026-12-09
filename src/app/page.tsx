@@ -1,69 +1,420 @@
-import Image from "next/image";
+'use client';
 
-export default function Home() {
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { Check, Info, ShieldAlert, type LucideIcon } from 'lucide-react';
+import type { MapViewFocusRequest } from '@/components/map/MapView';
+import { EducationDrawer } from '@/components/ui/EducationDrawer';
+import { FloatingCard } from '@/components/ui/FloatingCard';
+import {
+  DEFAULT_LOCATION,
+  LocationPermissionModal,
+} from '@/components/ui/LocationPermissionModal';
+import { TopBar } from '@/components/ui/TopBar';
+import { applyRadiusMultiplier, type ViewMode } from '@/components/ui/uiShared';
+import { analyzeUserRisk } from '@/lib/spatialEngine';
+import type {
+  HazardCategory,
+  HazardsApiResponse,
+  LngLat,
+  UnifiedHazard,
+  WatchlistItem,
+} from '@/types/hazard';
+
+/* -------------------------------------------------------------------------- */
+/* Peta (hanya di browser)                                                    */
+/* -------------------------------------------------------------------------- */
+
+const MapView = dynamic(() => import('@/components/map/MapView').then((module) => module.MapView), {
+  ssr: false,
+  loading: () => <div aria-hidden="true" className="h-screen w-screen animate-pulse bg-slate-200" />,
+});
+
+/* -------------------------------------------------------------------------- */
+/* Offline Snapshot Storage                                                   */
+/* -------------------------------------------------------------------------- */
+
+const HAZARDS_SNAPSHOT_KEY = 'sigap-magma:hazards-snapshot:v1';
+
+interface HazardsSnapshot {
+  hazards: UnifiedHazard[];
+  generatedAt: string;
+  savedAt: string;
+}
+
+function loadHazardsSnapshot(): HazardsSnapshot | null {
+  try {
+    const raw = window.localStorage.getItem(HAZARDS_SNAPSHOT_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    const candidate = parsed as Record<string, unknown>;
+    if (!Array.isArray(candidate.hazards) || candidate.hazards.length === 0) return null;
+    if (typeof candidate.generatedAt !== 'string') return null;
+
+    return {
+      hazards: candidate.hazards as UnifiedHazard[],
+      generatedAt: candidate.generatedAt,
+      savedAt: typeof candidate.savedAt === 'string' ? candidate.savedAt : candidate.generatedAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveHazardsSnapshot(hazards: UnifiedHazard[], generatedAt: string): void {
+  if (hazards.length === 0) return;
+  try {
+    const snapshot: HazardsSnapshot = {
+      hazards,
+      generatedAt,
+      savedAt: new Date().toISOString(),
+    };
+    window.localStorage.setItem(HAZARDS_SNAPSHOT_KEY, JSON.stringify(snapshot));
+  } catch {
+    // Abaikan kuota penuh atau mode private browsing.
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Toast                                                                      */
+/* -------------------------------------------------------------------------- */
+
+type ToastTone = 'success' | 'info' | 'warning';
+
+interface ToastState {
+  id: number;
+  message: string;
+  tone: ToastTone;
+}
+
+const TOAST_DURATION_MS = 3200;
+const REFRESH_INTERVAL_MS = 60_000;
+
+const TOAST_STYLES: Record<ToastTone, { icon: LucideIcon; iconWrap: string }> = {
+  success: { icon: Check, iconWrap: 'bg-emerald-100 text-emerald-700' },
+  info: { icon: Info, iconWrap: 'bg-sky-100 text-sky-700' },
+  warning: { icon: ShieldAlert, iconWrap: 'bg-amber-100 text-amber-700' },
+};
+
+function Toast({ toast }: { toast: ToastState | null }) {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+    <div
+      role="status"
+      aria-live="polite"
+      className="pointer-events-none fixed left-1/2 top-[7.5rem] z-[1600] w-[calc(100%-1.5rem)] max-w-sm md:top-20"
+      style={{ transform: 'translateX(-50%)' }}
+    >
+      {toast ? (
+        <ToastBubble key={toast.id} toast={toast} />
+      ) : null}
     </div>
+  );
+}
+
+function ToastBubble({ toast }: { toast: ToastState }) {
+  const { icon: Icon, iconWrap } = TOAST_STYLES[toast.tone];
+  return (
+    <div className="sigap-toast pointer-events-auto flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white/95 px-4 py-3 shadow-2xl backdrop-blur-xl">
+      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${iconWrap}`}>
+        <Icon className="h-4 w-4" aria-hidden="true" />
+      </span>
+      <p className="text-sm font-medium text-slate-800">{toast.message}</p>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Halaman utama                                                              */
+/* -------------------------------------------------------------------------- */
+
+export default function HomePage() {
+  const [userCoords, setUserCoords] = useState<LngLat | null>(null);
+  const [isPermissionModalOpen, setIsPermissionModalOpen] = useState(true);
+  const [viewMode, setViewMode] = useState<ViewMode>('WARGA');
+  const [isSimulationActive, setIsSimulationActive] = useState(false);
+  const [radiusMultiplier, setRadiusMultiplier] = useState(1);
+  const [selectedHazardId, setSelectedHazardId] = useState<string | null>(null);
+  const [isSafeZoneVisible, setIsSafeZoneVisible] = useState(false);
+  const [isEducationOpen, setIsEducationOpen] = useState(false);
+  const [activeEducationCategory, setActiveEducationCategory] = useState<HazardCategory | null>(null);
+  const [mapCenter, setMapCenter] = useState<LngLat>(DEFAULT_LOCATION.coordinates);
+  const [isPickingLocation, setIsPickingLocation] = useState(false);
+  const [pickedCoords, setPickedCoords] = useState<LngLat | null>(null);
+  const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
+  const [focusRequest, setFocusRequest] = useState<MapViewFocusRequest | null>(null);
+
+  const [hazards, setHazards] = useState<UnifiedHazard[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isLive, setIsLive] = useState(true);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
+
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const toastIdRef = useRef(0);
+  const watchlistCountRef = useRef<number | null>(null);
+  const hasNotifiedFetchFailureRef = useRef(false);
+  const hasLoadedFreshDataRef = useRef(false);
+
+  const showToast = useCallback((message: string, tone: ToastTone = 'success'): void => {
+    toastIdRef.current += 1;
+    setToast({ id: toastIdRef.current, message, tone });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), TOAST_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  /* ----- Hydrate snapshot offline dari localStorage saat mount ----- */
+  useEffect(() => {
+    const snapshot = loadHazardsSnapshot();
+    if (!snapshot || hasLoadedFreshDataRef.current) return;
+
+    setHazards(snapshot.hazards);
+    setLastUpdatedAt(snapshot.generatedAt);
+    setIsLoading(false);
+    if (!window.navigator.onLine) {
+      setIsLive(false);
+    }
+  }, []);
+
+  /* ----- Data bencana (polling 60 detik, selaras dengan revalidate API) ----- */
+  useEffect(() => {
+    let isActive = true;
+    let controller: AbortController | null = null;
+
+    const load = async (): Promise<void> => {
+      controller?.abort();
+      const currentController = new AbortController();
+      controller = currentController;
+
+      try {
+        const response = await fetch('/api/hazards', { signal: currentController.signal });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const body = (await response.json()) as HazardsApiResponse;
+        if (!isActive) return;
+        if (!Array.isArray(body.hazards)) throw new Error('Format respons tidak valid');
+
+        hasLoadedFreshDataRef.current = true;
+        setHazards(body.hazards);
+        setLastUpdatedAt(body.meta.generatedAt);
+        setIsLive(
+          window.navigator.onLine && (body.meta.sources.BMKG.ok || body.meta.sources.USGS.ok),
+        );
+        saveHazardsSnapshot(body.hazards, body.meta.generatedAt);
+        hasNotifiedFetchFailureRef.current = false;
+      } catch (error) {
+        if (!isActive || (error instanceof DOMException && error.name === 'AbortError')) return;
+        setIsLive(false);
+        if (!hasNotifiedFetchFailureRef.current) {
+          hasNotifiedFetchFailureRef.current = true;
+          showToast('Gagal memperbarui data bencana. Menampilkan data terakhir.', 'warning');
+        }
+      } finally {
+        if (isActive) setIsLoading(false);
+      }
+    };
+
+    const handleOffline = (): void => {
+      setIsLive(false);
+      showToast('Koneksi terputus. Menampilkan data terakhir yang tersimpan.', 'warning');
+    };
+
+    const handleOnline = (): void => {
+      void load();
+    };
+
+    void load();
+    const interval = window.setInterval(() => void load(), REFRESH_INTERVAL_MS);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+
+    return () => {
+      isActive = false;
+      controller?.abort();
+      window.clearInterval(interval);
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [showToast]);
+
+  /* ----- Turunan: radius simulasi, analisis, bencana aktif ----- */
+  const appliedMultiplier = isSimulationActive ? radiusMultiplier : 1;
+
+  const effectiveHazards = useMemo(
+    () => applyRadiusMultiplier(hazards, appliedMultiplier),
+    [hazards, appliedMultiplier],
+  );
+
+  const userAnalysis = useMemo(
+    () => (userCoords ? analyzeUserRisk(userCoords, effectiveHazards) : null),
+    [userCoords, effectiveHazards],
+  );
+
+  // Aturan pemilihan identik dengan FloatingCard agar peta dan kartu selalu sinkron.
+  const activeHazard = useMemo<UnifiedHazard | null>(
+    () =>
+      effectiveHazards.find((hazard) => hazard.id === selectedHazardId) ??
+      userAnalysis?.nearestHazard ??
+      effectiveHazards[0] ??
+      null,
+    [effectiveHazards, selectedHazardId, userAnalysis],
+  );
+
+  /* ----- Handler ----- */
+  const handleLocationGranted = useCallback(
+    (coordinates: LngLat): void => {
+      setUserCoords(coordinates);
+      setIsPermissionModalOpen(false);
+      showToast('Lokasi Anda aktif. Memantau bencana di sekitar Anda.');
+    },
+    [showToast],
+  );
+
+  const handleUseDefaultLocation = useCallback(
+    (coordinates: LngLat): void => {
+      setUserCoords(coordinates);
+      setIsPermissionModalOpen(false);
+      showToast(`Menggunakan lokasi default (${DEFAULT_LOCATION.label}).`, 'info');
+    },
+    [showToast],
+  );
+
+  const handleViewModeChange = useCallback(
+    (mode: ViewMode): void => {
+      if (mode === viewMode) return;
+      setViewMode(mode);
+      showToast(mode === 'TEKNIS' ? 'Mode Teknis aktif.' : 'Mode Warga aktif.', 'info');
+    },
+    [viewMode, showToast],
+  );
+
+  const handleToggleSimulation = useCallback((): void => {
+    const next = !isSimulationActive;
+    setIsSimulationActive(next);
+    if (next) {
+      showToast('Simulasi aktif. Geser slider untuk memperluas radius bahaya.', 'info');
+    } else {
+      setRadiusMultiplier(1);
+      showToast('Simulasi dimatikan. Radius kembali ke nilai asli.', 'info');
+    }
+  }, [isSimulationActive, showToast]);
+
+  const handleSafeZoneVisibleChange = useCallback(
+    (visible: boolean): void => {
+      setIsSafeZoneVisible(visible);
+      showToast(
+        visible ? 'Areal Safe Zone dan arah evakuasi ditampilkan.' : 'Areal Safe Zone disembunyikan.',
+        visible ? 'success' : 'info',
+      );
+    },
+    [showToast],
+  );
+
+  const handleWatchlistChange = useCallback(
+    (items: WatchlistItem[]): void => {
+      setWatchlist(items);
+      const previousCount = watchlistCountRef.current;
+      watchlistCountRef.current = items.length;
+      if (previousCount === null || previousCount === items.length) return;
+      showToast(
+        items.length > previousCount ? 'Lokasi keluarga disimpan.' : 'Lokasi keluarga dihapus.',
+        items.length > previousCount ? 'success' : 'info',
+      );
+    },
+    [showToast],
+  );
+
+  const handleFocusLocation = useCallback((coordinates: LngLat): void => {
+    setFocusRequest((previous) => ({ coordinates, nonce: (previous?.nonce ?? 0) + 1 }));
+  }, []);
+
+  const handleOpenEducationFromTopBar = useCallback((): void => {
+    setActiveEducationCategory(null);
+    setIsEducationOpen(true);
+  }, []);
+
+  const handleOpenEducationFromCard = useCallback((category: HazardCategory): void => {
+    setActiveEducationCategory(category);
+    setIsEducationOpen(true);
+  }, []);
+
+  const handleCloseEducation = useCallback((): void => setIsEducationOpen(false), []);
+
+  return (
+    <main className="relative h-screen w-screen overflow-hidden bg-slate-100">
+      <MapView
+        initialCenter={DEFAULT_LOCATION.coordinates}
+        userCoords={userCoords}
+        hazards={effectiveHazards}
+        selectedHazard={activeHazard}
+        selectedHazardId={selectedHazardId}
+        isSafeZoneVisible={isSafeZoneVisible}
+        watchlist={watchlist}
+        focusRequest={focusRequest}
+        onSelectHazard={setSelectedHazardId}
+        onMapCenterChange={setMapCenter}
+        isPickingLocation={isPickingLocation}
+        pickedCoords={pickedCoords}
+        onPickLocation={(coords) => setPickedCoords(coords)}
+        onCancelPick={() => {
+          setPickedCoords(null);
+          setIsPickingLocation(false);
+        }}
+      />
+
+      <TopBar
+        userStatus={userAnalysis?.status ?? null}
+        viewMode={viewMode}
+        onViewModeChange={handleViewModeChange}
+        isSimulationActive={isSimulationActive}
+        onToggleSimulation={handleToggleSimulation}
+        onOpenEducation={handleOpenEducationFromTopBar}
+        isLive={isLive}
+        lastUpdatedAt={lastUpdatedAt}
+      />
+
+      <FloatingCard
+        userCoords={userCoords}
+        mapCenter={pickedCoords ?? mapCenter}
+        isPickingLocation={isPickingLocation}
+        pickedCoords={pickedCoords}
+        onStartPickLocation={() => {
+          setIsPickingLocation(true);
+        }}
+        onClearPickedLocation={() => {
+          setPickedCoords(null);
+          setIsPickingLocation(false);
+        }}
+        hazards={hazards}
+        viewMode={viewMode}
+        selectedHazardId={selectedHazardId}
+        onSelectHazard={setSelectedHazardId}
+        isSafeZoneVisible={isSafeZoneVisible}
+        onSafeZoneVisibleChange={handleSafeZoneVisibleChange}
+        isSimulationActive={isSimulationActive}
+        radiusMultiplier={radiusMultiplier}
+        onRadiusMultiplierChange={setRadiusMultiplier}
+        onOpenEducation={handleOpenEducationFromCard}
+        onWatchlistChange={handleWatchlistChange}
+        onFocusLocation={handleFocusLocation}
+        isLoading={isLoading}
+      />
+
+      <EducationDrawer
+        isOpen={isEducationOpen}
+        onClose={handleCloseEducation}
+        initialCategory={activeEducationCategory}
+      />
+
+      <LocationPermissionModal
+        isOpen={isPermissionModalOpen}
+        onLocationGranted={handleLocationGranted}
+        onUseDefaultLocation={handleUseDefaultLocation}
+      />
+
+      <Toast toast={toast} />
+    </main>
   );
 }
