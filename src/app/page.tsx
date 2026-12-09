@@ -35,6 +35,40 @@ const MapView = dynamic(() => import('@/components/map/MapView').then((module) =
 /* -------------------------------------------------------------------------- */
 
 const HAZARDS_SNAPSHOT_KEY = 'sigap-magma:hazards-snapshot:v1';
+const LOCATION_PREF_KEY = 'sigap-magma:location-pref:v1';
+
+type SavedLocationPref =
+  | { mode: 'DEFAULT'; coordinates: LngLat }
+  | { mode: 'GRANTED' };
+
+function loadLocationPref(): SavedLocationPref | null {
+  try {
+    const raw = window.localStorage.getItem(LOCATION_PREF_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedLocationPref>;
+    if (parsed.mode === 'GRANTED') return { mode: 'GRANTED' };
+    if (
+      parsed.mode === 'DEFAULT' &&
+      Array.isArray(parsed.coordinates) &&
+      parsed.coordinates.length === 2 &&
+      typeof parsed.coordinates[0] === 'number' &&
+      typeof parsed.coordinates[1] === 'number'
+    ) {
+      return { mode: 'DEFAULT', coordinates: parsed.coordinates as LngLat };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function saveLocationPref(pref: SavedLocationPref): void {
+  try {
+    window.localStorage.setItem(LOCATION_PREF_KEY, JSON.stringify(pref));
+  } catch {
+    // Abaikan kuota penuh atau private browsing
+  }
+}
 
 interface HazardsSnapshot {
   hazards: UnifiedHazard[];
@@ -130,7 +164,7 @@ function ToastBubble({ toast }: { toast: ToastState }) {
 
 export default function HomePage() {
   const [userCoords, setUserCoords] = useState<LngLat | null>(null);
-  const [isPermissionModalOpen, setIsPermissionModalOpen] = useState(true);
+  const [isPermissionModalOpen, setIsPermissionModalOpen] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('WARGA');
   const [isSimulationActive, setIsSimulationActive] = useState(false);
   const [radiusMultiplier, setRadiusMultiplier] = useState(1);
@@ -166,16 +200,73 @@ export default function HomePage() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  /* ----- Hydrate snapshot offline dari localStorage saat mount ----- */
+  /* ----- Hydrate snapshot offline, deep-link ?hazard=..., & preferensi lokasi ----- */
   useEffect(() => {
     const snapshot = loadHazardsSnapshot();
-    if (!snapshot || hasLoadedFreshDataRef.current) return;
+    if (snapshot && !hasLoadedFreshDataRef.current) {
+      setHazards(snapshot.hazards);
+      setLastUpdatedAt(snapshot.generatedAt);
+      setIsLoading(false);
+      if (!window.navigator.onLine) {
+        setIsLive(false);
+      }
+    }
 
-    setHazards(snapshot.hazards);
-    setLastUpdatedAt(snapshot.generatedAt);
-    setIsLoading(false);
-    if (!window.navigator.onLine) {
-      setIsLive(false);
+    const params = new URLSearchParams(window.location.search);
+    const sharedHazardId = params.get('hazard')?.trim() || null;
+    if (sharedHazardId) {
+      setSelectedHazardId(sharedHazardId);
+      setIsSafeZoneVisible(true);
+    }
+
+    const savedPref = loadLocationPref();
+    if (savedPref?.mode === 'DEFAULT') {
+      setUserCoords(savedPref.coordinates);
+      return;
+    }
+
+    const trySilentGeolocation = () => {
+      if (!('geolocation' in navigator)) {
+        if (sharedHazardId) setUserCoords(DEFAULT_LOCATION.coordinates);
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setUserCoords([pos.coords.longitude, pos.coords.latitude]);
+        },
+        () => {
+          if (sharedHazardId) setUserCoords(DEFAULT_LOCATION.coordinates);
+        },
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 },
+      );
+    };
+
+    if (savedPref?.mode === 'GRANTED') {
+      trySilentGeolocation();
+      return;
+    }
+
+    // Jika membuka tautan berbagi (?hazard=...), jangan blokir layar dengan modal lokasi
+    if (sharedHazardId) {
+      trySilentGeolocation();
+      return;
+    }
+
+    // Cek izin geolocation browser; jika sudah granted, langsung aktifkan tanpa modal
+    if (navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: 'geolocation' })
+        .then((status) => {
+          if (status.state === 'granted') {
+            saveLocationPref({ mode: 'GRANTED' });
+            trySilentGeolocation();
+          } else {
+            setIsPermissionModalOpen(true);
+          }
+        })
+        .catch(() => setIsPermissionModalOpen(true));
+    } else {
+      setIsPermissionModalOpen(true);
     }
   }, []);
 
@@ -265,6 +356,7 @@ export default function HomePage() {
   /* ----- Handler ----- */
   const handleLocationGranted = useCallback(
     (coordinates: LngLat): void => {
+      saveLocationPref({ mode: 'GRANTED' });
       setUserCoords(coordinates);
       setIsPermissionModalOpen(false);
       showToast('Lokasi Anda aktif. Memantau bencana di sekitar Anda.');
@@ -274,6 +366,7 @@ export default function HomePage() {
 
   const handleUseDefaultLocation = useCallback(
     (coordinates: LngLat): void => {
+      saveLocationPref({ mode: 'DEFAULT', coordinates });
       setUserCoords(coordinates);
       setIsPermissionModalOpen(false);
       showToast(`Menggunakan lokasi default (${DEFAULT_LOCATION.label}).`, 'info');

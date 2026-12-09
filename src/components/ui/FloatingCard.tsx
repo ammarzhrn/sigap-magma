@@ -171,6 +171,7 @@ function buildEmergencyShareMessage(params: {
         : `${formatKm(distanceKm - hazard.radiusKm)} di luar batas zona bahaya`;
     lines.push(`• Jarak ke Pusat Bencana: ${formatKm(distanceKm)} (${zoneNote})`);
   }
+  const [hazardLng, hazardLat] = hazard.coordinates;
   const [pinLng, pinLat] = safeZone?.safeTargetCoords ?? userCoords ?? hazard.coordinates;
   const reportUrl = buildOgReportUrl({
     hazard: hazard.id,
@@ -184,6 +185,8 @@ function buildEmergencyShareMessage(params: {
     bearing: safeZone ? String(Math.round(safeZone.escapeBearingDeg)) : undefined,
     esc: safeZone ? safeZone.escapeDistanceKm.toFixed(2) : undefined,
     walk: walkingMinutes !== null ? String(walkingMinutes) : undefined,
+    hlat: hazardLat.toFixed(5),
+    hlng: hazardLng.toFixed(5),
     lat: pinLat.toFixed(5),
     lng: pinLng.toFixed(5),
   });
@@ -216,6 +219,7 @@ function buildWatchlistShareMessage(evaluation: WatchlistEvaluation): string {
     );
   }
   const [wLng, wLat] = item.coordinates;
+  const [hLng, hLat] = nearestHazard?.coordinates ?? item.coordinates;
   const reportUrl = buildOgReportUrl({
     hazard: nearestHazard?.id,
     title: `Pantauan: ${item.label}`,
@@ -225,6 +229,8 @@ function buildWatchlistShareMessage(evaluation: WatchlistEvaluation): string {
     dist: distanceKm !== null ? distanceKm.toFixed(2) : undefined,
     status,
     dir: isInsideDangerZone ? 'Segera Evakuasi' : 'Di Luar Zona Bahaya',
+    hlat: hLat.toFixed(5),
+    hlng: hLng.toFixed(5),
     lat: wLat.toFixed(5),
     lng: wLng.toFixed(5),
   });

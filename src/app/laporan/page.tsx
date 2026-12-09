@@ -24,7 +24,7 @@ export async function generateMetadata({
   const direction = firstParam(resolved, 'dir');
 
   const ogQuery = new URLSearchParams();
-  for (const key of ['title', 'cat', 'sev', 'rad', 'dist', 'status', 'dir', 'bearing', 'esc', 'walk', 'lat', 'lng']) {
+  for (const key of ['title', 'cat', 'sev', 'rad', 'dist', 'status', 'dir', 'bearing', 'esc', 'walk', 'hlat', 'hlng', 'lat', 'lng']) {
     const val = firstParam(resolved, key);
     if (val) ogQuery.set(key, val);
   }

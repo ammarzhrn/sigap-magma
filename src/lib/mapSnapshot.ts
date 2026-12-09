@@ -103,7 +103,7 @@ function waitForSnapshotCamera(focusTarget: SnapshotFocusTarget): Promise<void> 
       }),
     );
 
-    window.setTimeout(finish, 950);
+    window.setTimeout(finish, 1650);
   });
 }
 

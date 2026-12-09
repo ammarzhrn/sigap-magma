@@ -349,9 +349,15 @@ function CameraController({
     onMapCenterChange([center.lng, center.lat]);
   }, [map, onMapCenterChange]);
 
-  // Lokasi pengguna terdeteksi.
+  const selectedHazardIdRef = useRef(selectedHazardId);
+  const lastFlownHazardKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!userCoords) return;
+    selectedHazardIdRef.current = selectedHazardId;
+  }, [selectedHazardId]);
+
+  // Lokasi pengguna terdeteksi (jangan bajak kamera jika sedang menyorot bencana spesifik).
+  useEffect(() => {
+    if (!userCoords || selectedHazardIdRef.current) return;
     flyToWithInsets(
       map,
       L.latLng(toLatLng(userCoords)),
@@ -359,12 +365,19 @@ function CameraController({
     );
   }, [map, userCoords]);
 
-  // Bencana dipilih (klik marker di peta atau chip di kartu).
+  // Bencana dipilih (klik marker, chip, atau dibuka dari tautan ?hazard=...).
   useEffect(() => {
-    if (!selectedHazardId) return;
-    const hazard = hazardsRef.current.find((item) => item.id === selectedHazardId);
-    if (hazard) flyToHazard(map, hazard);
-  }, [map, selectedHazardId]);
+    if (!selectedHazardId) {
+      lastFlownHazardKeyRef.current = null;
+      return;
+    }
+    const hazard = hazards.find((item) => item.id === selectedHazardId);
+    if (!hazard) return;
+    const key = `${hazard.id}:${hazard.coordinates[0]}:${hazard.coordinates[1]}`;
+    if (lastFlownHazardKeyRef.current === key) return;
+    lastFlownHazardKeyRef.current = key;
+    flyToHazard(map, hazard);
+  }, [map, selectedHazardId, hazards]);
 
   // Permintaan fokus eksternal (mis. klik lokasi watchlist).
   useEffect(() => {
@@ -390,20 +403,35 @@ function CameraController({
       const center = L.latLng(toLatLng(detail.coordinates));
       const frameRadiusMeters = (Math.max(1, detail.radiusKm) + SAFE_RING_WIDTH_KM) * 1.45 * 1000;
       const bounds = center.toBounds(frameRadiusMeters * 2);
-      map.fitBounds(bounds, { padding: [32, 32], animate: false });
 
-      window.setTimeout(() => {
-        window.dispatchEvent(
-          new CustomEvent('sigap:snapshot-ready', {
-            detail: { requestId: detail.requestId },
-          }),
-        );
-      }, 420);
+      let notified = false;
+      const notifyReady = () => {
+        if (notified) return;
+        notified = true;
+        window.setTimeout(() => {
+          window.dispatchEvent(
+            new CustomEvent('sigap:snapshot-ready', {
+              detail: { requestId: detail.requestId },
+            }),
+          );
+        }, 260);
+      };
+
+      map.once('moveend', notifyReady);
+      map.flyToBounds(bounds, {
+        padding: [48, 48],
+        duration: 0.75,
+        easeLinearity: 0.25,
+      });
+      window.setTimeout(notifyReady, 950);
     };
 
     const handleRestore = () => {
       if (!savedView) return;
-      map.setView(savedView.center, savedView.zoom, { animate: false });
+      map.flyTo(savedView.center, savedView.zoom, {
+        duration: 0.65,
+        easeLinearity: 0.25,
+      });
       savedView = null;
     };
 
