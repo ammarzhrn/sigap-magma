@@ -67,18 +67,34 @@ function ModalContent({
     }
 
     setIsLoading(true);
+
+    const handleSuccess = (position: GeolocationPosition): void => {
+      if (!isMountedRef.current) return;
+      setIsLoading(false);
+      onLocationGranted([position.coords.longitude, position.coords.latitude]);
+    };
+
+    const handleFinalError = (error: GeolocationPositionError): void => {
+      if (!isMountedRef.current) return;
+      setIsLoading(false);
+      setErrorMessage(describeGeolocationError(error));
+    };
+
+    // Tahap 1: Akurasi tinggi (GPS mobile), fallback ke Tahap 2 (Wi-Fi/network desktop)
     navigator.geolocation.getCurrentPosition(
-      (position) => {
-        if (!isMountedRef.current) return;
-        setIsLoading(false);
-        onLocationGranted([position.coords.longitude, position.coords.latitude]);
+      handleSuccess,
+      (firstError) => {
+        if (firstError.code === firstError.PERMISSION_DENIED) {
+          handleFinalError(firstError);
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          handleSuccess,
+          handleFinalError,
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
+        );
       },
-      (error) => {
-        if (!isMountedRef.current) return;
-        setIsLoading(false);
-        setErrorMessage(describeGeolocationError(error));
-      },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 },
+      { enableHighAccuracy: true, timeout: 5000, maximumAge: 15000 },
     );
   };
 
