@@ -140,7 +140,7 @@ function buildOgReportUrl(params: Record<string, string | undefined>): string {
     !window.location.hostname.endsWith('-projects.vercel.app')
       ? window.location.origin
       : null;
-  const origin = configured || browserOrigin || 'https://sigap-magma.vercel.app';
+  const origin = configured || browserOrigin || 'https://sigapmagma.vercel.app';
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value) query.set(key, value);

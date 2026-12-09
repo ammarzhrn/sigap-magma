@@ -22,7 +22,7 @@ function resolvePublicSiteUrl(): string {
   if (process.env.NODE_ENV === "development") {
     return "http://localhost:3000";
   }
-  return "https://sigap-magma.vercel.app";
+  return "https://sigapmagma.vercel.app";
 }
 
 export const metadata: Metadata = {
