@@ -21,7 +21,6 @@ import {
   X,
 } from 'lucide-react';
 import { EDUCATION_ARTICLES } from '@/data/education';
-import { shareMapSnapshotWithText } from '@/lib/mapSnapshot';
 import { analyzeUserRisk, evaluateWatchlist, generateSafeZone } from '@/lib/spatialEngine';
 import type {
   HazardCategory,
@@ -202,7 +201,6 @@ function buildEmergencyShareMessage(params: {
     lng: pinLng.toFixed(5),
   });
 
-  lines.push(`• Kartu Peta & Zona Aman: ${reportUrl}`);
   if (safeZone) {
     if (safeZone.isUserInsideDangerZone && walkingMinutes !== null) {
       lines.push(
@@ -220,6 +218,7 @@ function buildEmergencyShareMessage(params: {
   }
 
   lines.push(`• Arahan Mitigasi: ${hazard.advice}`);
+  lines.push(`• Kartu Peta & Zona Aman: ${reportUrl}`);
   return lines.join('\n');
 }
 
@@ -259,13 +258,13 @@ function buildWatchlistShareMessage(evaluation: WatchlistEvaluation): string {
     lng: wLng.toFixed(5),
   });
 
-  lines.push(`• Kartu Peta & Status: ${reportUrl}`);
   lines.push(`• Titik Peta: ${buildGoogleMapsPinUrl(item.coordinates)}`);
+  lines.push(`• Kartu Peta & Status: ${reportUrl}`);
   return lines.join('\n');
 }
 
 function openWhatsAppShare(message: string): void {
-  const url = `https://wa.me/?text=${encodeURIComponent(message)}`;
+  const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
   window.open(url, '_blank', 'noopener,noreferrer');
 }
 
@@ -508,7 +507,6 @@ export function FloatingCard({
   const cardBodyRef = useRef<HTMLDivElement>(null);
   const [isExpanded, setIsExpanded] = useState(false);
   const [hasCopiedShare, setHasCopiedShare] = useState(false);
-  const [isPreparingShare, setIsPreparingShare] = useState(false);
   const [shareToast, setShareToast] = useState<string | null>(null);
 
   // Auto-select hazard jika pengguna membuka tautan /?hazard=... dari WhatsApp
@@ -1181,13 +1179,7 @@ export function FloatingCard({
               <div className="grid grid-cols-[1fr_auto] gap-2">
                 <button
                   type="button"
-                  disabled={isPreparingShare}
-                  onClick={async () => {
-                    if (isPreparingShare) return;
-                    setIsPreparingShare(true);
-                    setShareToast(null);
-
-                    try {
+                  onClick={() => {
                       const krbMatchForActive =
                         userAnalysis?.krbMatch?.hazardId === activeHazard.id
                           ? userAnalysis.krbMatch
@@ -1201,54 +1193,33 @@ export function FloatingCard({
                         walkingMinutes,
                         krbMatch: krbMatchForActive,
                       });
-                      const result = await shareMapSnapshotWithText({
-                        filename: `sigap-magma-${activeHazard.id}.png`,
-                        title: `Status Kebencanaan — ${activeHazard.title}`,
-                        text: message,
-                        focusTarget: {
-                          coordinates: activeHazard.coordinates,
-                          radiusKm: activeHazard.krbZones?.length
-                            ? Math.max(activeHazard.radiusKm, 14)
-                            : activeHazard.radiusKm,
-                        },
-                      });
-
-                      if (result.outcome !== 'ABORTED') {
-                        if (result.previewUrl) URL.revokeObjectURL(result.previewUrl);
-                        setShareToast(
-                          result.outcome === 'CLIPBOARD_AND_WA'
-                            ? 'Tautan kartu peta dibuka di WhatsApp (gambar juga tersalin ke clipboard).'
-                            : 'Laporan & tautan kartu peta dibuka di WhatsApp.',
-                        );
-                        window.setTimeout(() => setShareToast(null), 4500);
-                      }
-                    } finally {
-                      setIsPreparingShare(false);
-                    }
-                  }}
-                  className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/25 transition-colors hover:bg-emerald-100 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                >
-                  <Share2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  {isPreparingShare ? 'Menyiapkan snapshot peta…' : 'Bagikan Peta & Status (WhatsApp)'}
-                </button>
-                <button
-                type="button"
-                onClick={() => {
-                  const message = buildEmergencyShareMessage({
-                    hazard: activeHazard,
-                    userCoords,
-                    userStatus: userAnalysis?.status ?? null,
-                    distanceKm: activeDistanceKm,
-                    safeZone,
-                    walkingMinutes,
+                      openWhatsAppShare(message);
+                      setShareToast('Membuka WhatsApp dengan laporan & kartu peta...');
+                      window.setTimeout(() => setShareToast(null), 4000);
+                    }}
+                    className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/25 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  >
+                    <Share2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    Bagikan Peta & Status (WhatsApp)
+                  </button>
+                  <button
+                  type="button"
+                  onClick={() => {
+                    const message = buildEmergencyShareMessage({
+                      hazard: activeHazard,
+                      userCoords,
+                      userStatus: userAnalysis?.status ?? null,
+                      distanceKm: activeDistanceKm,
+                      safeZone,
+                      walkingMinutes,
                       krbMatch: userAnalysis?.krbMatch?.hazardId === activeHazard.id ? userAnalysis.krbMatch : null,
-                  });
-                  void navigator.clipboard?.writeText(message).then(() => {
-                    setHasCopiedShare(true);
-                    window.setTimeout(() => setHasCopiedShare(false), 2000);
-                  });
-                }}
-                aria-label="Salin laporan status darurat"
+                    });
+                    void navigator.clipboard?.writeText(message).then(() => {
+                      setHasCopiedShare(true);
+                      window.setTimeout(() => setHasCopiedShare(false), 2000);
+                    });
+                  }}
+                  aria-label="Salin laporan status darurat"
                 className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
               >
                 {hasCopiedShare ? (
@@ -1377,24 +1348,10 @@ export function FloatingCard({
                       type="button"
                       aria-label={`Bagikan status lokasi ${evaluation.item.label} ke WhatsApp`}
                       title="Bagikan snapshot peta & status ke WhatsApp"
-                      onClick={async (e) => {
+                      onClick={(e) => {
                         e.stopPropagation();
-                        if (evaluation.nearestHazard && evaluation.nearestHazard.id !== selectedHazardId) {
-                          onSelectHazard(evaluation.nearestHazard.id);
-                        }
                         const text = buildWatchlistShareMessage(evaluation);
-                        const result = await shareMapSnapshotWithText({
-                          filename: `sigap-pantau-${evaluation.item.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`,
-                          title: `Pantauan Lokasi — ${evaluation.item.label}`,
-                          text,
-                          focusTarget: {
-                            coordinates: evaluation.nearestHazard?.coordinates ?? evaluation.item.coordinates,
-                            radiusKm: evaluation.nearestHazard?.krbZones?.length
-                              ? Math.max(evaluation.nearestHazard.radiusKm, 14)
-                              : (evaluation.nearestHazard?.radiusKm ?? 4),
-                          },
-                        });
-                        if (result.previewUrl) URL.revokeObjectURL(result.previewUrl);
+                        openWhatsAppShare(text);
                       }}
                       className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-emerald-50 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
