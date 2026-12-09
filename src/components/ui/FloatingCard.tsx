@@ -139,7 +139,10 @@ function buildOgReportUrl(params: Record<string, string | undefined>): string {
     !window.location.hostname.endsWith('-projects.vercel.app')
       ? window.location.origin
       : null;
-  const origin = configured || browserOrigin || 'https://sigapmagma.vercel.app';
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : configured || browserOrigin || 'https://sigapmagma.vercel.app';
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value) query.set(key, value);
@@ -217,8 +220,8 @@ function buildEmergencyShareMessage(params: {
     lines.push(`• Koordinat Lokasi Saya: ${buildGoogleMapsPinUrl(userCoords)}`);
   }
 
+  lines.splice(1, 0, reportUrl);
   lines.push(`• Arahan Mitigasi: ${hazard.advice}`);
-  lines.push(`• Kartu Peta & Zona Aman: ${reportUrl}`);
   return lines.join('\n');
 }
 
@@ -258,8 +261,8 @@ function buildWatchlistShareMessage(evaluation: WatchlistEvaluation): string {
     lng: wLng.toFixed(5),
   });
 
+  lines.splice(1, 0, reportUrl);
   lines.push(`• Titik Peta: ${buildGoogleMapsPinUrl(item.coordinates)}`);
-  lines.push(`• Kartu Peta & Status: ${reportUrl}`);
   return lines.join('\n');
 }
 
@@ -1193,8 +1196,20 @@ export function FloatingCard({
                         walkingMinutes,
                         krbMatch: krbMatchForActive,
                       });
-                      openWhatsAppShare(message);
-                      setShareToast('Membuka WhatsApp dengan laporan & kartu peta...');
+                      window.dispatchEvent(
+                        new CustomEvent('sigap:prepare-snapshot', {
+                          detail: {
+                            coordinates: activeHazard.coordinates,
+                            radiusKm: activeHazard.krbZones?.length
+                              ? Math.max(activeHazard.radiusKm, 14)
+                              : activeHazard.radiusKm,
+                          },
+                        }),
+                      );
+                      window.setTimeout(() => {
+                        openWhatsAppShare(message);
+                      }, 450);
+                      setShareToast('Menggeser peta ke bencana & membuka WhatsApp...');
                       window.setTimeout(() => setShareToast(null), 4000);
                     }}
                     className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/25 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
