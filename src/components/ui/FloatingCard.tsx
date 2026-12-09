@@ -203,11 +203,18 @@ function buildEmergencyShareMessage(params: {
   });
 
   lines.push(`• Kartu Peta & Zona Aman: ${reportUrl}`);
-  if (safeZone && walkingMinutes !== null) {
-    lines.push(
-      `• Arah & Titik Aman Terdekat: ke arah *${bearingToCompass(safeZone.escapeBearingDeg)}* sejauh ${formatKm(safeZone.escapeDistanceKm)} (~ ${walkingMinutes} menit jalan kaki)`,
-      `• Peta Titik Aman: ${buildGoogleMapsPinUrl(safeZone.safeTargetCoords)}`,
-    );
+  if (safeZone) {
+    if (safeZone.isUserInsideDangerZone && walkingMinutes !== null) {
+      lines.push(
+        `• Arah & Titik Aman Terdekat: ke arah *${bearingToCompass(safeZone.escapeBearingDeg)}* sejauh ${formatKm(safeZone.escapeDistanceKm)} (~ ${walkingMinutes} menit jalan kaki)`,
+        `• Peta Titik Aman: ${buildGoogleMapsPinUrl(safeZone.safeTargetCoords)}`,
+      );
+    } else {
+      lines.push(
+        `• Titik Perimeter Aman Bencana: sektor *${bearingToCompass(safeZone.escapeBearingDeg)}* (${formatKm(hazard.radiusKm + 2)} dari pusat bencana)`,
+        `• Peta Titik Aman: ${buildGoogleMapsPinUrl(safeZone.safeTargetCoords)}`,
+      );
+    }
   } else if (userCoords) {
     lines.push(`• Koordinat Lokasi Saya: ${buildGoogleMapsPinUrl(userCoords)}`);
   }
@@ -1129,33 +1136,40 @@ export function FloatingCard({
               {isSafeZoneVisible ? 'Sembunyikan Safe Zone & Arah Evakuasi' : 'Tampilkan Areal Safe Zone & Arah Evakuasi'}
             </button>
 
-            {safeZone && walkingMinutes !== null ? (
+            {safeZone ? (
               <div className="mt-3 text-sm text-slate-700">
-                {safeZone.isUserInsideDangerZone ? (
-                  <p className="mb-2 font-semibold text-red-700">
-                    Anda di dalam zona bahaya. Segera bergerak ke arah{' '}
-                    {bearingToCompass(safeZone.escapeBearingDeg)}.
+                {safeZone.isUserInsideDangerZone && walkingMinutes !== null ? (
+                  <>
+                    <p className="mb-2 font-semibold text-red-700">
+                      Anda di dalam zona bahaya. Segera bergerak ke arah{' '}
+                      {bearingToCompass(safeZone.escapeBearingDeg)}.
+                    </p>
+                    <dl className="grid grid-cols-2 gap-3">
+                      <div>
+                        <dt className="text-xs text-slate-500">Jarak ke titik aman</dt>
+                        <dd className="text-lg font-bold tabular-nums text-slate-900">
+                          {formatKm(safeZone.escapeDistanceKm)}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-slate-500">Jalan kaki sekitar</dt>
+                        <dd className="text-lg font-bold tabular-nums text-slate-900">
+                          {walkingMinutes} menit
+                        </dd>
+                      </div>
+                    </dl>
+                    <p className="mt-2 text-xs text-slate-500">
+                      Arah menjauh dari pusat bencana: {bearingToCompass(safeZone.escapeBearingDeg)}.
+                      Estimasi garis lurus dengan kecepatan {WALKING_SPEED_KMH} km/jam; ikuti jalur evakuasi
+                      resmi setempat.
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-xs leading-relaxed text-emerald-800">
+                    Posisi Anda sudah berada di luar radius bahaya ({formatKm(safeZone.userDistanceKm)} dari pusat bencana). Titik perimeter aman bencana ditandai pada sektor{' '}
+                    <span className="font-semibold">{bearingToCompass(safeZone.escapeBearingDeg)}</span>.
                   </p>
-                ) : null}
-                <dl className="grid grid-cols-2 gap-3">
-                  <div>
-                    <dt className="text-xs text-slate-500">Jarak ke titik aman</dt>
-                    <dd className="text-lg font-bold tabular-nums text-slate-900">
-                      {formatKm(safeZone.escapeDistanceKm)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-slate-500">Jalan kaki sekitar</dt>
-                    <dd className="text-lg font-bold tabular-nums text-slate-900">
-                      {walkingMinutes} menit
-                    </dd>
-                  </div>
-                </dl>
-                <p className="mt-2 text-xs text-slate-500">
-                  Arah menjauh dari pusat bencana: {bearingToCompass(safeZone.escapeBearingDeg)}.
-                  Estimasi garis lurus dengan kecepatan {WALKING_SPEED_KMH} km/jam; ikuti jalur evakuasi
-                  resmi setempat.
-                </p>
+                )}
               </div>
             ) : (
               <p className="mt-3 text-sm text-slate-500">

@@ -241,13 +241,22 @@ export function generateSafeZone(
 
   const userDistanceKm = turf.distance(hazardPoint, userPoint, KM_OPTIONS);
   const escapeBearingDeg = turf.bearing(hazardPoint, userPoint);
+  const isUserInsideDangerZone = userDistanceKm <= dangerRadiusKm;
 
-  const targetDistanceKm = Math.max(userDistanceKm, dangerRadiusKm) + SAFE_TARGET_MARGIN_KM;
+  // Titik aman selalu ditempatkan di cincin aman luar perimeter bencana tersebut
+  const targetDistanceKm = dangerRadiusKm + SAFE_TARGET_MARGIN_KM;
   const targetPoint = turf.destination(hazardPoint, targetDistanceKm, escapeBearingDeg, KM_OPTIONS);
   const safeTargetCoords = positionToLngLat(targetPoint.geometry.coordinates);
 
-  const escapeLine = turf.lineString([effectiveUser, safeTargetCoords]);
-  const escapeDistanceKm = turf.length(escapeLine, KM_OPTIONS);
+  const boundaryPoint = turf.destination(hazardPoint, dangerRadiusKm, escapeBearingDeg, KM_OPTIONS);
+  const boundaryCoords = positionToLngLat(boundaryPoint.geometry.coordinates);
+
+  const escapeLine = isUserInsideDangerZone
+    ? turf.lineString([effectiveUser, safeTargetCoords])
+    : turf.lineString([boundaryCoords, safeTargetCoords]);
+  const escapeDistanceKm = isUserInsideDangerZone
+    ? roundKm(turf.length(escapeLine, KM_OPTIONS))
+    : 0;
 
   return {
     dangerZone,
@@ -255,9 +264,9 @@ export function generateSafeZone(
     safeTargetCoords,
     escapeLine,
     userDistanceKm: roundKm(userDistanceKm),
-    isUserInsideDangerZone: userDistanceKm <= dangerRadiusKm,
+    isUserInsideDangerZone,
     escapeBearingDeg,
-    escapeDistanceKm: roundKm(escapeDistanceKm),
+    escapeDistanceKm,
   };
 }
 
