@@ -29,7 +29,12 @@ export async function generateMetadata({
     if (val) ogQuery.set(key, val);
   }
 
-  const ogImageUrl = `/api/og?${ogQuery.toString()}`;
+  const configuredSite = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, '');
+    const baseOrigin =
+      configuredSite && !configuredSite.includes('sigap-magma.vercel.app')
+        ? configuredSite
+        : 'https://sigapmagma.vercel.app';
+    const ogImageUrl = `${baseOrigin}/api/og?${ogQuery.toString()}`;
   const descriptionParts = [
     `Kategori: ${category}`,
     `Tingkat: ${severity}`,
