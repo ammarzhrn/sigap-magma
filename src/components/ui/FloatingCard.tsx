@@ -1,5 +1,7 @@
 'use client';
 
+import type { KrbMatch } from '@/types/hazard';
+
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Activity,
@@ -153,14 +155,20 @@ function buildEmergencyShareMessage(params: {
   distanceKm: number | null;
   safeZone: SafeZoneAnalysis | null;
   walkingMinutes: number | null;
+  krbMatch?: KrbMatch | null;
 }): string {
-  const { hazard, userCoords, userStatus, distanceKm, safeZone, walkingMinutes } = params;
+  const { hazard, userCoords, userStatus, distanceKm, safeZone, walkingMinutes, krbMatch } = params;
   const lines: string[] = [
     '*LAPORAN STATUS KEBENCANAAN — SIGAP MAGMA*',
     `• Kejadian: *${hazard.title}* (${CATEGORY_META[hazard.category].label})`,
     `• Tingkat Bahaya: *${hazard.severity}* (Radius ${formatKm(hazard.radiusKm)})`,
   ];
 
+  if (krbMatch) {
+    lines.push(`• Kawasan Rawan Bencana: *${krbMatch.label}*`);
+  } else if (hazard.krbZones && hazard.krbZones.length > 0) {
+    lines.push(`• Pemetaan Geologi: *Kawasan Rawan Bencana (KRB I / II / III PVMBG)*`);
+  }
   if (userStatus) {
     lines.push(`• Status Lokasi Saya: *${userStatus}*`);
   }
@@ -177,6 +185,9 @@ function buildEmergencyShareMessage(params: {
     hazard: hazard.id,
     title: hazard.title,
     cat: CATEGORY_META[hazard.category].label,
+    catCode: hazard.category,
+    krb: krbMatch?.level,
+    krbLabel: krbMatch?.label,
     sev: hazard.severity,
     rad: hazard.radiusKm.toFixed(1),
     dist: distanceKm !== null ? distanceKm.toFixed(2) : undefined,
@@ -206,13 +217,16 @@ function buildEmergencyShareMessage(params: {
 }
 
 function buildWatchlistShareMessage(evaluation: WatchlistEvaluation): string {
-  const { item, status, nearestHazard, distanceKm, isInsideDangerZone } = evaluation;
+  const { item, status, nearestHazard, distanceKm, isInsideDangerZone, krbMatch } = evaluation;
   const lines: string[] = [
     `*PANTAUAN LOKASI KELUARGA — SIGAP MAGMA*`,
     `• Lokasi: *${item.label}*`,
     `• Status Keamanan: *${status}*`,
   ];
 
+  if (krbMatch) {
+    lines.push(`• Zona Geologi PVMBG: *${krbMatch.label}*`);
+  }
   if (nearestHazard && distanceKm !== null) {
     lines.push(
       `• Bencana Terdekat: ${nearestHazard.title} (${formatKm(distanceKm)} — ${isInsideDangerZone ? 'di dalam zona bahaya' : 'di luar zona bahaya'})`,
@@ -224,6 +238,9 @@ function buildWatchlistShareMessage(evaluation: WatchlistEvaluation): string {
     hazard: nearestHazard?.id,
     title: `Pantauan: ${item.label}`,
     cat: nearestHazard ? CATEGORY_META[nearestHazard.category].label : 'Titik Pantau Keluarga',
+    catCode: nearestHazard?.category,
+    krb: krbMatch?.level,
+    krbLabel: krbMatch?.label,
     sev: nearestHazard?.severity ?? status,
     rad: nearestHazard ? nearestHazard.radiusKm.toFixed(1) : '4.0',
     dist: distanceKm !== null ? distanceKm.toFixed(2) : undefined,
@@ -1157,6 +1174,10 @@ export function FloatingCard({
                     setShareToast(null);
 
                     try {
+                      const krbMatchForActive =
+                        userAnalysis?.krbMatch?.hazardId === activeHazard.id
+                          ? userAnalysis.krbMatch
+                          : null;
                       const message = buildEmergencyShareMessage({
                         hazard: activeHazard,
                         userCoords,
@@ -1164,6 +1185,7 @@ export function FloatingCard({
                         distanceKm: activeDistanceKm,
                         safeZone,
                         walkingMinutes,
+                        krbMatch: krbMatchForActive,
                       });
                       const result = await shareMapSnapshotWithText({
                         filename: `sigap-magma-${activeHazard.id}.png`,
@@ -1171,7 +1193,9 @@ export function FloatingCard({
                         text: message,
                         focusTarget: {
                           coordinates: activeHazard.coordinates,
-                          radiusKm: activeHazard.radiusKm,
+                          radiusKm: activeHazard.krbZones?.length
+                            ? Math.max(activeHazard.radiusKm, 14)
+                            : activeHazard.radiusKm,
                         },
                       });
 
@@ -1203,6 +1227,7 @@ export function FloatingCard({
                     distanceKm: activeDistanceKm,
                     safeZone,
                     walkingMinutes,
+                      krbMatch: userAnalysis?.krbMatch?.hazardId === activeHazard.id ? userAnalysis.krbMatch : null,
                   });
                   void navigator.clipboard?.writeText(message).then(() => {
                     setHasCopiedShare(true);
@@ -1340,14 +1365,19 @@ export function FloatingCard({
                       title="Bagikan snapshot peta & status ke WhatsApp"
                       onClick={async (e) => {
                         e.stopPropagation();
+                        if (evaluation.nearestHazard && evaluation.nearestHazard.id !== selectedHazardId) {
+                          onSelectHazard(evaluation.nearestHazard.id);
+                        }
                         const text = buildWatchlistShareMessage(evaluation);
                         const result = await shareMapSnapshotWithText({
                           filename: `sigap-pantau-${evaluation.item.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`,
                           title: `Pantauan Lokasi — ${evaluation.item.label}`,
                           text,
                           focusTarget: {
-                            coordinates: evaluation.item.coordinates,
-                            radiusKm: evaluation.nearestHazard?.radiusKm ?? 4,
+                            coordinates: evaluation.nearestHazard?.coordinates ?? evaluation.item.coordinates,
+                            radiusKm: evaluation.nearestHazard?.krbZones?.length
+                              ? Math.max(evaluation.nearestHazard.radiusKm, 14)
+                              : (evaluation.nearestHazard?.radiusKm ?? 4),
                           },
                         });
                         if (result.previewUrl) URL.revokeObjectURL(result.previewUrl);
