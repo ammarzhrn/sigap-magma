@@ -49,8 +49,8 @@ export async function generateMetadata({
       images: [
         {
           url: ogImageUrl,
-          width: 1200,
-          height: 630,
+          width: 960,
+          height: 504,
           alt: `Peta Zona Aman — ${title}`,
         },
       ],

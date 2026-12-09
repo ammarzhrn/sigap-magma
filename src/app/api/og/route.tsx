@@ -187,11 +187,12 @@ async function fetchEsriBasemapTiles(
       requests.push(
         (async () => {
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 2400);
+          const timer = setTimeout(() => controller.abort(), 1000);
           try {
             const res = await fetch(url, {
               signal: controller.signal,
               headers: { 'User-Agent': 'SIGAP-MAGMA-OG/1.0' },
+                next: { revalidate: 86400 },
             });
             if (!res.ok) return null;
             const buffer = await res.arrayBuffer();
@@ -248,8 +249,8 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
   const hasVolcanoKrb = catCode === 'GUNUNG_API' || krbLevel !== null;
 
   // Panel peta diperbesar: 760 x 630 px (~64% bidang kartu)
-  const mapW = 760;
-  const mapH = 630;
+  const mapW = 608;
+  const mapH = 504;
 
   // Geser pusat kamera sedikit ke sektor selatan-tenggara jika merender KRB gunung api agar lidah KRB I/II/III masuk utuh
   const viewCenterLat = hasVolcanoKrb ? hazardLat - 0.042 : hazardLat;
@@ -258,7 +259,7 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
   const effectiveSpanKm = hasVolcanoKrb ? Math.max(radiusKm + 3, 14) : radiusKm + 3;
   const totalDiameterMeters = effectiveSpanKm * 2.35 * 1000;
   const rawZoom = Math.log2(
-    (156543.03392 * Math.cos((viewCenterLat * Math.PI) / 180) * 480) / totalDiameterMeters,
+    (156543.03392 * Math.cos((viewCenterLat * Math.PI) / 180) * 384) / totalDiameterMeters,
   );
   const zoom = Math.max(7, Math.min(14, Math.floor(Number.isFinite(rawZoom) ? rawZoom : 11)));
   const mpp = metersPerPixel(viewCenterLat, zoom);
@@ -309,8 +310,8 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
     (
       <div
         style={{
-          width: '1200px',
-          height: '630px',
+          width: '960px',
+          height: '504px',
           display: 'flex',
           flexDirection: 'row',
           backgroundColor: '#0f172a',
@@ -609,8 +610,8 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
         {/* Panel Kanan (440x630): Ringkasan Status, KRB PVMBG & Mitigasi */}
         <div
           style={{
-            width: '440px',
-            height: '630px',
+            width: '352px',
+            height: '504px',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
@@ -781,8 +782,8 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
       </div>
     ),
     {
-      width: 1200,
-      height: 630,
+      width: 960,
+      height: 504,
       headers: {
         'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400',
       },
