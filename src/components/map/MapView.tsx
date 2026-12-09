@@ -13,7 +13,7 @@ import {
   useMap,
   useMapEvents,
 } from 'react-leaflet';
-import { Layers } from 'lucide-react';
+import { Layers, LocateFixed } from 'lucide-react';
 import { evaluateWatchlist, generateSafeZone } from '@/lib/spatialEngine';
 import type {
   HazardCategory,
@@ -289,6 +289,8 @@ interface CameraControllerProps {
   isPickingLocation?: boolean;
   onPickLocation?: (coords: LngLat) => void;
   onCancelPick?: () => void;
+  isLocatingUser?: boolean;
+  onRequestMyLocation?: () => void;
 }
 
 function CameraController({
@@ -469,6 +471,8 @@ export interface MapViewProps {
   pickedCoords?: LngLat | null;
   onPickLocation?: (coords: LngLat) => void;
   onCancelPick?: () => void;
+  isLocatingUser?: boolean;
+  onRequestMyLocation?: () => void;
 }
 
 export function MapView({
@@ -486,6 +490,8 @@ export function MapView({
   pickedCoords = null,
   onPickLocation,
   onCancelPick,
+  isLocatingUser = false,
+  onRequestMyLocation,
 }: MapViewProps) {
   const [activeBasemap, setActiveBasemap] = useState<BasemapId>('street');
   const [snapshotTarget, setSnapshotTarget] = useState<{ coordinates: LngLat; radiusKm: number } | null>(null);
@@ -535,6 +541,21 @@ export function MapView({
 
   return (
     <div className="relative h-full w-full">
+      {onRequestMyLocation ? (
+        <button
+          type="button"
+          onClick={onRequestMyLocation}
+          disabled={isLocatingUser}
+          aria-label="Pusatkan peta ke lokasi saya"
+          title="Lokasi saya"
+          className="absolute bottom-[6.25rem] right-2.5 z-[440] max-md:bottom-[12.25rem] flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-slate-950/90 text-white shadow-lg transition hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:cursor-wait disabled:opacity-70"
+        >
+          <LocateFixed
+            className={isLocatingUser ? 'h-4 w-4 animate-pulse text-sky-400' : 'h-4 w-4'}
+            aria-hidden="true"
+          />
+        </button>
+      ) : null}
       {/* Basemap Switcher (Pojok kanan bawah, tepat di atas tombol Zoom) */}
       <div className="absolute bottom-7 right-14 z-[440] max-md:left-2.5 max-md:right-auto max-md:bottom-[9.625rem] flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/95 p-1 shadow-lg backdrop-blur">
         <Layers className="ml-1.5 mr-0.5 h-3.5 w-3.5 text-slate-500" />
