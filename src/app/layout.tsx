@@ -12,12 +12,21 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const siteUrl =
-  process.env.NEXT_PUBLIC_SITE_URL ??
-  (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
+function resolvePublicSiteUrl(): string {
+  const explicit = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (explicit) return explicit.replace(/\/+$/, "");
+
+  const prodHost = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (prodHost) return `https://${prodHost.replace(/^https?:\/\//, "")}`;
+
+  if (process.env.NODE_ENV === "development") {
+    return "http://localhost:3000";
+  }
+  return "https://sigap-magma.vercel.app";
+}
 
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
+  metadataBase: new URL(resolvePublicSiteUrl()),
   title: "SIGAP MAGMA — Peta Kebencanaan & Analisis Zona Aman",
   description:
     "Sistem informasi geospasial kebencanaan real-time untuk analisis jarak bahaya, poligon KRB PVMBG, dan navigasi titik aman terdekat.",

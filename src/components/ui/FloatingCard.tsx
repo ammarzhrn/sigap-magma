@@ -131,10 +131,14 @@ function buildGoogleMapsPinUrl([lng, lat]: LngLat): string {
 }
 
 function buildOgReportUrl(params: Record<string, string | undefined>): string {
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin
+  const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, '');
+  const browserOrigin =
+    typeof window !== 'undefined' &&
+    window.location?.origin &&
+    !window.location.hostname.endsWith('-projects.vercel.app')
       ? window.location.origin
-      : 'https://sigap-magma.vercel.app';
+      : null;
+  const origin = configured || browserOrigin || 'https://sigap-magma.vercel.app';
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value) query.set(key, value);
@@ -167,15 +171,6 @@ function buildEmergencyShareMessage(params: {
         : `${formatKm(distanceKm - hazard.radiusKm)} di luar batas zona bahaya`;
     lines.push(`• Jarak ke Pusat Bencana: ${formatKm(distanceKm)} (${zoneNote})`);
   }
-  if (safeZone && walkingMinutes !== null) {
-    lines.push(
-      `• Arah & Titik Aman Terdekat: ke arah *${bearingToCompass(safeZone.escapeBearingDeg)}* sejauh ${formatKm(safeZone.escapeDistanceKm)} (~ ${walkingMinutes} menit jalan kaki)`,
-      `• Peta Titik Aman: ${buildGoogleMapsPinUrl(safeZone.safeTargetCoords)}`,
-    );
-  } else if (userCoords) {
-    lines.push(`• Koordinat Lokasi Saya: ${buildGoogleMapsPinUrl(userCoords)}`);
-  }
-
   const [pinLng, pinLat] = safeZone?.safeTargetCoords ?? userCoords ?? hazard.coordinates;
   const reportUrl = buildOgReportUrl({
     hazard: hazard.id,
@@ -193,8 +188,17 @@ function buildEmergencyShareMessage(params: {
     lng: pinLng.toFixed(5),
   });
 
-  lines.push(`• Arahan Mitigasi: ${hazard.advice}`);
   lines.push(`• Kartu Peta & Zona Aman: ${reportUrl}`);
+  if (safeZone && walkingMinutes !== null) {
+    lines.push(
+      `• Arah & Titik Aman Terdekat: ke arah *${bearingToCompass(safeZone.escapeBearingDeg)}* sejauh ${formatKm(safeZone.escapeDistanceKm)} (~ ${walkingMinutes} menit jalan kaki)`,
+      `• Peta Titik Aman: ${buildGoogleMapsPinUrl(safeZone.safeTargetCoords)}`,
+    );
+  } else if (userCoords) {
+    lines.push(`• Koordinat Lokasi Saya: ${buildGoogleMapsPinUrl(userCoords)}`);
+  }
+
+  lines.push(`• Arahan Mitigasi: ${hazard.advice}`);
   return lines.join('\n');
 }
 
@@ -225,8 +229,8 @@ function buildWatchlistShareMessage(evaluation: WatchlistEvaluation): string {
     lng: wLng.toFixed(5),
   });
 
-  lines.push(`• Titik Peta: ${buildGoogleMapsPinUrl(item.coordinates)}`);
   lines.push(`• Kartu Peta & Status: ${reportUrl}`);
+  lines.push(`• Titik Peta: ${buildGoogleMapsPinUrl(item.coordinates)}`);
   return lines.join('\n');
 }
 
