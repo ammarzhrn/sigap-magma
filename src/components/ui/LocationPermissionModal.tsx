@@ -100,7 +100,7 @@ function ModalContent({
 
   return (
     <div
-      className={`fixed inset-0 z-[2000] flex items-end justify-center bg-slate-900/40 p-4 backdrop-blur-md transition-opacity duration-300 sm:items-center ${
+      className={`fixed inset-0 z-[2000] flex items-center justify-center bg-slate-900/40 p-3 backdrop-blur-md transition-opacity duration-300 sm:p-4 ${
         entered ? 'opacity-100' : 'opacity-0'
       }`}
     >
@@ -109,37 +109,37 @@ function ModalContent({
         aria-modal="true"
         aria-labelledby="location-modal-title"
         aria-describedby="location-modal-desc"
-        className={`w-full max-w-md rounded-3xl border border-white/60 bg-white p-6 shadow-2xl transition-all duration-300 sm:p-8 ${
+        className={`max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-white/60 bg-white p-4 shadow-2xl transition-all duration-300 sm:max-w-md sm:rounded-3xl sm:p-7 ${
           entered ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-4 scale-95 opacity-0'
         }`}
       >
-        <div className="relative mx-auto flex h-28 w-28 items-center justify-center" aria-hidden="true">
+        <div className="relative mx-auto flex h-16 w-16 items-center justify-center sm:h-24 sm:w-24" aria-hidden="true">
           {RADAR_RINGS.map((ring) => (
             <span
               key={ring.delay}
-              className="absolute inset-3 rounded-full bg-sky-400/25 animate-ping motion-reduce:animate-none"
+              className="absolute inset-1.5 rounded-full bg-sky-400/25 animate-ping motion-reduce:animate-none sm:inset-2.5"
               style={{ animationDelay: ring.delay, animationDuration: '2.6s' }}
             />
           ))}
-          <span className="relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-lg shadow-sky-500/30">
-            <MapPin className="h-8 w-8" strokeWidth={2.2} />
+          <span className="relative flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-lg shadow-sky-500/30 sm:h-14 sm:w-14">
+            <MapPin className="h-5 w-5 sm:h-7 sm:w-7" strokeWidth={2.2} />
           </span>
         </div>
 
         <h2
           id="location-modal-title"
-          className="mt-4 text-center text-2xl font-bold tracking-tight text-slate-900"
+          className="mt-2.5 text-center text-lg font-bold tracking-tight text-slate-900 sm:mt-4 sm:text-2xl"
         >
           Cek keamanan di lokasi Anda
         </h2>
-        <p id="location-modal-desc" className="mt-2 text-center text-base leading-relaxed text-slate-600">
+        <p id="location-modal-desc" className="mt-1.5 text-center text-xs leading-relaxed text-slate-600 sm:mt-2 sm:text-sm">
           SIGAP MAGMA menghitung jarak Anda ke gempa, gunung api, longsor, dan tsunami, lalu
           menunjukkan arah evakuasi terdekat.
         </p>
 
-        <div className="mt-5 flex gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
-          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />
-          <div className="text-sm leading-relaxed text-emerald-900">
+        <div className="mt-3.5 flex gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 sm:mt-5 sm:gap-3 sm:rounded-2xl sm:p-4">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 sm:h-5 sm:w-5" aria-hidden="true" />
+          <div className="text-xs leading-snug text-emerald-900 sm:text-sm sm:leading-relaxed">
             <p className="font-semibold">Lokasi Anda tetap privat</p>
             <p className="mt-0.5 text-emerald-800">
               Koordinat hanya diproses di browser Anda. Tidak dikirim ke server dan tidak disimpan di
@@ -157,23 +157,23 @@ function ModalContent({
           </p>
         ) : null}
 
-        <div className="mt-6 flex flex-col gap-3">
+        <div className="mt-4 flex flex-col gap-2 sm:mt-6 sm:gap-3">
           <button
             ref={primaryButtonRef}
             type="button"
             onClick={handleActivate}
             disabled={isLoading}
             aria-busy={isLoading}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 text-base font-semibold text-white shadow-md shadow-sky-600/25 transition-colors hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-500/40 disabled:cursor-wait disabled:bg-sky-500"
+            className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 text-sm font-semibold text-white shadow-md shadow-sky-600/25 transition-colors hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-500/40 disabled:cursor-wait disabled:bg-sky-500 sm:h-12 sm:text-base"
           >
             {isLoading ? (
               <>
-                <LoaderCircle className="h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                <LoaderCircle className="h-4 w-4 animate-spin motion-reduce:animate-none sm:h-5 sm:w-5" aria-hidden="true" />
                 Mencari lokasi…
               </>
             ) : (
               <>
-                <MapPin className="h-5 w-5" aria-hidden="true" />
+                <MapPin className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
                 Aktifkan Lokasi Saya
               </>
             )}
@@ -182,14 +182,14 @@ function ModalContent({
             type="button"
             onClick={() => onUseDefaultLocation(DEFAULT_LOCATION.coordinates)}
             disabled={isLoading}
-            className="h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-base font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-400/30 disabled:cursor-not-allowed disabled:opacity-60"
+            className="h-10 w-full rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-400/30 disabled:cursor-not-allowed disabled:opacity-60 sm:h-12 sm:text-base"
           >
             Gunakan Lokasi Default ({DEFAULT_LOCATION.label})
           </button>
         </div>
 
-        <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-slate-500">
-          <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+        <p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-slate-500 sm:mt-4 sm:text-xs">
+          <Lock className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
           Anda bisa mengubah izin lokasi kapan saja lewat pengaturan browser.
         </p>
       </div>
