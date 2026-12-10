@@ -54,10 +54,31 @@ body {
   font-family: inherit;
 }
 
-/* Kontrol peta (zoom & atribusi) naik di atas bottom-sheet pada layar mobile. */
+/* Rapikan posisi atribusi Leaflet agar tidak bertabrakan dengan kontrol kustom & bottom-sheet */
+.leaflet-bottom.leaflet-right {
+  right: auto;
+  left: 0.75rem;
+  bottom: 0.5rem;
+}
+
+.leaflet-control-attribution {
+  margin: 0 !important;
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.78) !important;
+  padding: 1px 6px !important;
+  font-size: 10px !important;
+  color: #475569 !important;
+  backdrop-filter: blur(4px);
+}
+
 @media (max-width: 767px) {
-  .leaflet-bottom {
-    margin-bottom: 9rem;
+  .leaflet-bottom.leaflet-right {
+    left: 0.625rem;
+    bottom: calc(var(--sigap-card-offset, 148px) + 12px);
+    max-width: 42vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 

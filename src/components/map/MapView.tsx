@@ -9,11 +9,10 @@ import {
   Marker,
   TileLayer,
   Tooltip,
-  ZoomControl,
   useMap,
   useMapEvents,
 } from 'react-leaflet';
-import { Layers, LocateFixed } from 'lucide-react';
+import { Layers, LocateFixed, Minus, Plus } from 'lucide-react';
 import { evaluateWatchlist, generateSafeZone } from '@/lib/spatialEngine';
 import type {
   HazardCategory,
@@ -475,6 +474,137 @@ export interface MapViewProps {
   onRequestMyLocation?: () => void;
 }
 
+interface CustomMapControlsProps {
+  activeBasemap: BasemapId;
+  onSelectBasemap: (id: BasemapId) => void;
+  onRequestMyLocation?: () => void;
+  isLocatingUser?: boolean;
+}
+
+function CustomMapControls({
+  activeBasemap,
+  onSelectBasemap,
+  onRequestMyLocation,
+  isLocatingUser = false,
+}: CustomMapControlsProps) {
+  const map = useMap();
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [zoomState, setZoomState] = useState<{
+    current: number;
+    min: number;
+    max: number;
+  }>(() => ({
+    current: map.getZoom(),
+    min: map.getMinZoom(),
+    max: map.getMaxZoom(),
+  }));
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    L.DomEvent.disableClickPropagation(el);
+    L.DomEvent.disableScrollPropagation(el);
+  }, []);
+
+  useEffect(() => {
+    const syncZoom = () => {
+      setZoomState({
+        current: map.getZoom(),
+        min: map.getMinZoom(),
+        max: map.getMaxZoom(),
+      });
+    };
+    syncZoom();
+    map.on('zoomend', syncZoom);
+    return () => {
+      map.off('zoomend', syncZoom);
+    };
+  }, [map]);
+
+  const canZoomIn = zoomState.current < zoomState.max;
+  const canZoomOut = zoomState.current > zoomState.min;
+
+  return (
+    <div
+      ref={containerRef}
+      className="pointer-events-none fixed right-3 bottom-6 z-[440] flex items-end gap-2 max-md:right-2.5 max-md:bottom-[calc(var(--sigap-card-offset,148px)+12px)] transition-[bottom] duration-200"
+    >
+      {/* Basemap Switcher: sejajar bagian bawah tombol Zoom di sebelah kirinya (Formasi Google Maps) */}
+      <div
+        role="group"
+        aria-label="Pilih tampilan peta"
+        className="pointer-events-auto flex h-11 items-center gap-0.5 rounded-2xl border border-slate-200/90 bg-white/95 p-1 shadow-lg backdrop-blur-md"
+      >
+        <Layers className="ml-1.5 mr-1 h-3.5 w-3.5 shrink-0 text-slate-500 max-md:hidden" aria-hidden="true" />
+        {(Object.keys(BASEMAPS) as BasemapId[]).map((id) => {
+          const item = BASEMAPS[id];
+          const isActive = activeBasemap === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onSelectBasemap(id)}
+              aria-pressed={isActive}
+              className={`h-full rounded-xl px-2.5 text-xs font-semibold transition max-md:px-2 max-md:text-[11px] ${
+                isActive
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Kolom kanan: Tombol Lokasi Saya (GPS) tepat di atas Custom Zoom (+ / -) */}
+      <div className="pointer-events-auto flex flex-col items-center gap-2">
+        <button
+          type="button"
+          onClick={() => onRequestMyLocation?.()}
+          disabled={isLocatingUser}
+          aria-label="Pusatkan peta ke lokasi saya"
+          title="Lokasi saya"
+          className="flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200/90 bg-white/95 text-slate-700 shadow-lg backdrop-blur-md transition hover:bg-slate-50 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:cursor-wait disabled:opacity-70"
+        >
+          <LocateFixed
+            className={isLocatingUser ? 'h-5 w-5 animate-pulse text-sky-600' : 'h-5 w-5 text-slate-700'}
+            aria-hidden="true"
+          />
+        </button>
+
+        <div
+          role="group"
+          aria-label="Kontrol perbesaran peta"
+          className="flex w-11 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg backdrop-blur-md"
+        >
+          <button
+            type="button"
+            onClick={() => map.zoomIn()}
+            disabled={!canZoomIn}
+            aria-label="Perbesar peta"
+            title="Perbesar"
+            className="flex h-11 w-11 items-center justify-center text-slate-700 transition hover:bg-slate-50 active:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-500 disabled:cursor-not-allowed disabled:opacity-35"
+          >
+            <Plus className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
+          </button>
+          <div className="h-px w-full bg-slate-200/80" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => map.zoomOut()}
+            disabled={!canZoomOut}
+            aria-label="Perkecil peta"
+            title="Perkecil"
+            className="flex h-11 w-11 items-center justify-center text-slate-700 transition hover:bg-slate-50 active:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-500 disabled:cursor-not-allowed disabled:opacity-35"
+          >
+            <Minus className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function MapView({
   initialCenter,
   userCoords,
@@ -541,44 +671,6 @@ export function MapView({
 
   return (
     <div className="relative h-full w-full">
-      {/* Tombol Lokasi Saya (Formasi Google Maps: tepat di atas stack Zoom kanan bawah, dinamis di atas card bawah) */}
-      <button
-        type="button"
-        onClick={() => onRequestMyLocation?.()}
-        disabled={isLocatingUser}
-        aria-label="Pusatkan peta ke lokasi saya"
-        title="Lokasi saya"
-        className="absolute bottom-[7.25rem] right-2.5 z-[440] max-md:bottom-[calc(var(--sigap-card-height,140px)+94px)] flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200/90 bg-white text-slate-700 shadow-lg transition-[bottom,background-color,transform] duration-200 hover:bg-slate-50 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:cursor-wait disabled:opacity-70"
-      >
-        <LocateFixed
-          className={isLocatingUser ? 'h-5 w-5 animate-pulse text-sky-600' : 'h-5 w-5 text-slate-700'}
-          aria-hidden="true"
-        />
-      </button>
-
-      {/* Basemap Switcher (Formasi Google Maps: sejajar bagian bawah tombol Zoom di sebelah kirinya) */}
-      <div className="absolute bottom-10 right-14 z-[440] max-md:right-[3.75rem] max-md:left-auto max-md:bottom-[calc(var(--sigap-card-height,140px)+18px)] flex items-center gap-1 rounded-xl border border-slate-200/85 bg-white/95 p-1 shadow-lg backdrop-blur transition-[bottom] duration-200">
-        <Layers className="ml-1.5 mr-0.5 h-3.5 w-3.5 text-slate-500" />
-        {(Object.keys(BASEMAPS) as BasemapId[]).map((id) => {
-          const item = BASEMAPS[id];
-          const isActive = activeBasemap === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setActiveBasemap(id)}
-              className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                isActive
-                  ? 'bg-slate-900 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
-
       {isPickingLocation ? (
         <div className="pointer-events-auto fixed top-20 max-md:top-40 left-1/2 z-[480] flex w-[92%] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-slate-700/80 bg-slate-900/95 px-4 py-2.5 text-xs font-medium text-white shadow-2xl backdrop-blur-md">
           <span className="leading-snug">
@@ -608,9 +700,12 @@ export function MapView({
             attribution={currentBasemap.attribution}
             crossOrigin="anonymous"
           />
-          <div className="leaflet-bottom leaflet-right !bottom-10 !right-2.5 max-md:!bottom-[calc(var(--sigap-card-height,140px)+18px)] transition-[bottom] duration-200">
-            <ZoomControl position="bottomright" />
-          </div>
+          <CustomMapControls
+            activeBasemap={activeBasemap}
+            onSelectBasemap={setActiveBasemap}
+            onRequestMyLocation={onRequestMyLocation}
+            isLocatingUser={isLocatingUser}
+          />
           <CameraController
           userCoords={userCoords}
           selectedHazardId={selectedHazardId}

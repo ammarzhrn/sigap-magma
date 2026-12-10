@@ -779,22 +779,25 @@ export function FloatingCard({
     const el = cardRef.current;
     if (!el) return;
 
-    const syncCollapsedHeight = () => {
+    const syncCollapsedOffset = () => {
       if (isExpanded) return;
-      const height = Math.round(el.getBoundingClientRect().height);
-      if (height > 0) {
-        document.documentElement.style.setProperty('--sigap-card-height', `${height}px`);
-      }
+      const rect = el.getBoundingClientRect();
+      if (rect.height <= 0) return;
+      const offsetFromBottom = Math.max(0, Math.round(window.innerHeight - rect.top));
+      document.documentElement.style.setProperty('--sigap-card-offset', `${offsetFromBottom}px`);
+      document.documentElement.style.setProperty('--sigap-card-height', `${Math.round(rect.height)}px`);
     };
 
-    syncCollapsedHeight();
-    const observer = new ResizeObserver(syncCollapsedHeight);
+    syncCollapsedOffset();
+    const rafId = window.requestAnimationFrame(syncCollapsedOffset);
+    const observer = new ResizeObserver(syncCollapsedOffset);
     observer.observe(el);
-    window.addEventListener('resize', syncCollapsedHeight);
+    window.addEventListener('resize', syncCollapsedOffset);
 
     return () => {
+      window.cancelAnimationFrame(rafId);
       observer.disconnect();
-      window.removeEventListener('resize', syncCollapsedHeight);
+      window.removeEventListener('resize', syncCollapsedOffset);
     };
   }, [isExpanded]);
 
