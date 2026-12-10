@@ -110,7 +110,7 @@ export function EducationDrawer({ isOpen, onClose, initialCategory = null }: Edu
           isOpen ? 'visible translate-x-0' : 'invisible translate-x-full'
         }`}
       >
-        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-5 pb-3 pt-4">
+        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-5 pb-3 pt-4 [@media(display-mode:standalone)]:pt-[calc(env(safe-area-inset-top,0px)+0.75rem)]">
           <div>
             <h2 id={titleId} className="text-xl font-bold text-slate-900">
               Pusat Edukasi Bencana
@@ -162,7 +162,7 @@ export function EducationDrawer({ isOpen, onClose, initialCategory = null }: Edu
         </div>
 
         {/* Isi artikel */}
-        <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
+        <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 [@media(display-mode:standalone)]:pb-[calc(env(safe-area-inset-bottom,0px)+1.25rem)]">
           {article ? (
             <article className="space-y-6">
               {visibleArticles.length > 1 ? (
