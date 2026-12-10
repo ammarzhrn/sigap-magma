@@ -41,13 +41,16 @@ export function PWAInstallPrompt() {
     // Cek apakah user sudah dismiss toast
     const isDismissed = localStorage.getItem(PWA_INSTALL_DISMISSED_KEY) === 'true';
 
+    // Cek apakah di desktop browser (> 768px)
+    const isDesktop = window.matchMedia('(min-width: 768px)').matches;
+
     // Handler untuk Android/Desktop Chromium
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
       
-      // Tampilkan toast hanya jika belum pernah di-dismiss
-      if (!isDismissed) {
+      // Tampilkan toast hanya jika belum pernah di-dismiss dan BUKAN di desktop
+      if (!isDismissed && !isDesktop) {
         setShowToast(true);
         // Auto-dismiss setelah 8 detik
         setTimeout(() => {
@@ -58,8 +61,8 @@ export function PWAInstallPrompt() {
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
 
-    // Untuk iOS, tampilkan toast jika belum dismiss
-    if (isIOSDevice && !isDismissed) {
+    // Untuk iOS, tampilkan toast jika belum dismiss dan BUKAN di desktop
+    if (isIOSDevice && !isDismissed && !isDesktop) {
       setShowToast(true);
       setTimeout(() => {
         setShowToast(false);

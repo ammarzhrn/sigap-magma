@@ -49,11 +49,11 @@ export function TopBar({
   return (
     <header className="sigap-topbar p-2 sm:p-4">
       <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2">
-        {/* Pill status lokasi */}
+        {/* Pill status lokasi - hidden di mobile browser & PWA (< 768px atau standalone), tampil di desktop saja */}
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-auto flex items-center gap-2 rounded-full border border-slate-200/80 bg-white/90 py-1.5 pl-1.5 pr-3 shadow-lg backdrop-blur-md"
+          className="pointer-events-auto hidden md:flex [@media(display-mode:standalone)]:hidden items-center gap-2 rounded-full border border-slate-200/80 bg-white/90 py-1.5 pl-1.5 pr-3 shadow-lg backdrop-blur-md"
         >
           <span
             title={

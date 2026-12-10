@@ -548,7 +548,7 @@ export function MapView({
           disabled={isLocatingUser}
           aria-label="Pusatkan peta ke lokasi saya"
           title="Lokasi saya"
-          className="absolute bottom-[6.25rem] right-2.5 z-[440] max-md:bottom-[12.25rem] flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-slate-950/90 text-white shadow-lg transition hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:cursor-wait disabled:opacity-70"
+          className="absolute bottom-10 right-2.5 z-[440] max-md:bottom-[6.75rem] flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-slate-950/90 text-white shadow-lg transition hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:cursor-wait disabled:opacity-70"
         >
           <LocateFixed
             className={isLocatingUser ? 'h-4 w-4 animate-pulse text-sky-400' : 'h-4 w-4'}
@@ -556,8 +556,9 @@ export function MapView({
           />
         </button>
       ) : null}
+
       {/* Basemap Switcher (Pojok kanan bawah, tepat di atas tombol Zoom) */}
-      <div className="absolute bottom-7 right-14 z-[440] max-md:left-2.5 max-md:right-auto max-md:bottom-[9.625rem] flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/95 p-1 shadow-lg backdrop-blur">
+      <div className="absolute bottom-10 right-14 z-[440] max-md:left-2.5 max-md:right-auto max-md:bottom-[4.25rem] flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/95 p-1 shadow-lg backdrop-blur">
         <Layers className="ml-1.5 mr-0.5 h-3.5 w-3.5 text-slate-500" />
         {(Object.keys(BASEMAPS) as BasemapId[]).map((id) => {
           const item = BASEMAPS[id];
@@ -608,8 +609,10 @@ export function MapView({
             attribution={currentBasemap.attribution}
             crossOrigin="anonymous"
           />
-        <ZoomControl position="bottomright" />
-        <CameraController
+          <div className="leaflet-bottom leaflet-right !bottom-10 !right-2.5 max-md:!bottom-[4.25rem]">
+            <ZoomControl position="bottomright" />
+          </div>
+          <CameraController
           userCoords={userCoords}
           selectedHazardId={selectedHazardId}
           hazards={hazards}

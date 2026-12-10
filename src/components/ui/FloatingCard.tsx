@@ -107,6 +107,15 @@ function createId(): string {
   return `wl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function formatCompactTime(isoString: string): string | null {
+  const parsed = Date.parse(isoString);
+  if (!Number.isFinite(parsed)) return null;
+  return new Date(parsed).toLocaleTimeString('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 /** Input manual "lat, lng" (urutan Google Maps) -> [lng, lat] standar GeoJSON. */
 function parseManualLatLng(input: string): LngLat | null {
   const parts = input.split(/[,;\s]+/).filter((part) => part !== '');
@@ -480,6 +489,10 @@ export interface FloatingCardProps {
   onStartPickLocation?: () => void;
   onClearPickedLocation?: () => void;
   isLoading?: boolean;
+  /** False jika pengambilan data terbaru gagal; indikator berubah menjadi abu-abu. */
+  isLive?: boolean;
+  /** Timestamp ISO data terakhir untuk ditampilkan saat mode offline/cache aktif. */
+  lastUpdatedAt?: string | null;
 }
 
 export function FloatingCard({
@@ -502,11 +515,14 @@ export function FloatingCard({
   onStartPickLocation,
   onClearPickedLocation,
   isLoading = false,
+  isLive = true,
+  lastUpdatedAt = null,
 }: FloatingCardProps) {
   const bodyId = useId();
   const sliderId = useId();
   const watchlistTitleId = useId();
 
+  const cardRef = useRef<HTMLElement>(null);
   const cardBodyRef = useRef<HTMLDivElement>(null);
   const [isExpanded, setIsExpanded] = useState(false);
   const [hasCopiedShare, setHasCopiedShare] = useState(false);
@@ -522,6 +538,43 @@ export function FloatingCard({
   }, [hazards, onSelectHazard]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<HazardSeverity | null>(null);
+
+  /**
+   * Publikasikan jarak card (collapsed, mobile) ke viewport lewat CSS variable
+   * `--sigap-card-offset`. Kontrol peta (zoom, basemap, tombol lokasi) memakai
+   * nilai ini agar selalu menempel konsisten ~12px di atas card.
+   */
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const element = cardRef.current;
+    if (!element) return;
+
+    const mobileQuery = window.matchMedia('(max-width: 767px)');
+    const root = document.documentElement;
+
+    const sync = (): void => {
+      const isCollapsedMobile = mobileQuery.matches && !isExpanded;
+      const offset = isCollapsedMobile
+        ? Math.round(window.innerHeight - element.getBoundingClientRect().top)
+        : 0;
+      root.style.setProperty('--sigap-card-offset', `${Math.max(0, offset)}px`);
+    };
+
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(element);
+    window.addEventListener('resize', sync);
+    mobileQuery.addEventListener('change', sync);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', sync);
+      mobileQuery.removeEventListener('change', sync);
+      root.style.setProperty('--sigap-card-offset', '0px');
+    };
+  }, [isExpanded]);
+
+  const offlineTimeLabel = !isLive && lastUpdatedAt ? formatCompactTime(lastUpdatedAt) : null;
 
   /* ----- Analisis spasial ----- */
   const appliedMultiplier = isSimulationActive ? radiusMultiplier : 1;
@@ -790,6 +843,7 @@ export function FloatingCard({
       ) : null}
 
       <aside
+      ref={cardRef}
       aria-label="Ringkasan keamanan lokasi"
       className="fixed inset-x-2 bottom-2 z-[450] flex max-h-[72dvh] flex-col rounded-2xl border border-slate-200/80 bg-white/95 shadow-2xl backdrop-blur-xl md:inset-x-auto md:bottom-4 md:left-4 md:top-24 md:max-h-none md:w-[400px]"
     >
@@ -813,7 +867,29 @@ export function FloatingCard({
           </span>
         </button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            title={
+              offlineTimeLabel
+                ? `Mode offline — menampilkan data terakhir pukul ${offlineTimeLabel}`
+                : undefined
+            }
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+              isLive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            <span className="relative flex h-2 w-2" aria-hidden="true">
+              {isLive ? (
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75 motion-reduce:animate-none" />
+              ) : null}
+              <span
+                className={`relative inline-flex h-2 w-2 rounded-full ${
+                  isLive ? 'bg-emerald-500' : 'bg-slate-400'
+                }`}
+              />
+            </span>
+            {isLive ? 'LIVE' : offlineTimeLabel ? `OFFLINE · ${offlineTimeLabel}` : 'OFFLINE'}
+          </span>
           <span
             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-bold ring-1 ring-inset ${
               userStatusTheme ? userStatusTheme.badge : NEUTRAL_BADGE
@@ -824,7 +900,7 @@ export function FloatingCard({
             ) : null}
             {userStatusTheme ? userStatusTheme.label : 'Belum aktif'}
           </span>
-          <span className="text-sm text-slate-500">Status lokasi Anda</span>
+          <span className="text-sm text-slate-500">Lokasi Anda</span>
         </div>
         <h2 className="mt-2 text-xl font-bold leading-snug text-slate-900">{headline}</h2>
 
