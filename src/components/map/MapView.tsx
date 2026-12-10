@@ -527,7 +527,7 @@ function CustomMapControls({
   return (
     <div
       ref={containerRef}
-      className="pointer-events-none fixed right-3 bottom-6 z-[440] flex items-end gap-2 max-md:right-2.5 max-md:bottom-[calc(var(--sigap-card-offset,148px)+12px)] transition-[bottom] duration-200"
+      className="pointer-events-none fixed right-3 bottom-6 z-[440] flex items-end gap-2 max-md:right-2.5 max-md:bottom-[calc(var(--sigap-card-offset,148px)+30px)] transition-[bottom] duration-200"
     >
       {/* Basemap Switcher: sejajar bagian bawah tombol Zoom di sebelah kirinya (Formasi Google Maps) */}
       <div

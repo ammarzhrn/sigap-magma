@@ -5,14 +5,7 @@
   color-scheme: light;
 }
 
-/* iOS Safe Area Support */
-@supports (padding: max(0px)) {
-  body {
-    padding-left: env(safe-area-inset-left);
-    padding-right: env(safe-area-inset-right);
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-}
+/* iOS Safe Area ditangani langsung oleh overlay (TopBar & FloatingCard) agar peta tetap 100% full-bleed edge-to-edge */
 
 /* Utility classes untuk safe area */
 .pb-safe {
@@ -73,12 +66,22 @@ body {
 
 @media (max-width: 767px) {
   .leaflet-bottom.leaflet-right {
-    left: 0.625rem;
-    bottom: calc(var(--sigap-card-offset, 148px) + 12px);
-    max-width: 42vw;
+    left: auto;
+    right: 0.625rem;
+    bottom: calc(var(--sigap-card-offset, 148px) + 6px);
+    display: flex;
+    justify-content: flex-end;
+    max-width: calc(100vw - 1.25rem);
+    transition: bottom 200ms ease;
+  }
+
+  .leaflet-bottom.leaflet-right .leaflet-control-attribution {
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    text-align: right;
+    line-height: 1.35;
   }
 }
 
