@@ -541,24 +541,37 @@ export function MapView({
 
   return (
     <div className="relative h-full w-full">
+      {/* Kontrol Kanan Bawah (Lokasi Saya + Zoom) */}
+      <div className="absolute z-30 right-2.5 bottom-[calc(152px+env(safe-area-inset-bottom))] flex flex-col gap-2">
       {onRequestMyLocation ? (
         <button
           type="button"
-          onClick={onRequestMyLocation}
+          onClick={() => {
+            if (navigator.geolocation) {
+              navigator.geolocation.getCurrentPosition((position) => {
+                const { latitude, longitude } = position.coords;
+                // @ts-ignore
+                const map = document.querySelector('.leaflet-container')?.leafletObject;
+                if (map) map.flyTo([latitude, longitude], 14, { duration: 1.2 });
+                window.dispatchEvent(new CustomEvent('trigger-location-confirm'));
+              });
+            }
+          }}
           disabled={isLocatingUser}
           aria-label="Pusatkan peta ke lokasi saya"
           title="Lokasi saya"
-          className="absolute bottom-10 right-2.5 z-[440] max-md:bottom-[6.75rem] flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-slate-950/90 text-white shadow-lg transition hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:cursor-wait disabled:opacity-70"
+          className="flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-white shadow-lg transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:cursor-wait disabled:opacity-70"
         >
-          <LocateFixed
-            className={isLocatingUser ? 'h-4 w-4 animate-pulse text-sky-400' : 'h-4 w-4'}
-            aria-hidden="true"
-          />
+          <LocateFixed className="h-6 w-6 text-slate-700" aria-hidden="true" />
         </button>
       ) : null}
+      <div className="rounded-xl border border-slate-200 bg-white/95 p-1 shadow-lg backdrop-blur">
+        <ZoomControl position="bottomright" />
+      </div>
+      </div>
 
-      {/* Basemap Switcher (Pojok kanan bawah, tepat di atas tombol Zoom) */}
-      <div className="absolute bottom-10 right-14 z-[440] max-md:left-2.5 max-md:right-auto max-md:bottom-[4.25rem] flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/95 p-1 shadow-lg backdrop-blur">
+      {/* Basemap Switcher (Pojok kiri bawah, di atas card) */}
+      <div className="absolute z-30 left-2.5 bottom-[calc(152px+env(safe-area-inset-bottom))] flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/95 p-1 shadow-lg backdrop-blur">
         <Layers className="ml-1.5 mr-0.5 h-3.5 w-3.5 text-slate-500" />
         {(Object.keys(BASEMAPS) as BasemapId[]).map((id) => {
           const item = BASEMAPS[id];
@@ -609,7 +622,7 @@ export function MapView({
             attribution={currentBasemap.attribution}
             crossOrigin="anonymous"
           />
-          <div className="leaflet-bottom leaflet-right !bottom-10 !right-2.5 max-md:!bottom-[4.25rem]">
+          <div className="leaflet-bottom leaflet-right hidden">
             <ZoomControl position="bottomright" />
           </div>
           <CameraController
