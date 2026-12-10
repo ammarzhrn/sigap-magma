@@ -775,6 +775,29 @@ export function FloatingCard({
     ? Math.max(1, Math.round((safeZone.escapeDistanceKm / WALKING_SPEED_KMH) * 60))
     : null;
 
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+
+    const syncCollapsedHeight = () => {
+      if (isExpanded) return;
+      const height = Math.round(el.getBoundingClientRect().height);
+      if (height > 0) {
+        document.documentElement.style.setProperty('--sigap-card-height', `${height}px`);
+      }
+    };
+
+    syncCollapsedHeight();
+    const observer = new ResizeObserver(syncCollapsedHeight);
+    observer.observe(el);
+    window.addEventListener('resize', syncCollapsedHeight);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', syncCollapsedHeight);
+    };
+  }, [isExpanded]);
+
   return (
     <>
       {/* Quick Add Location Mobile (Muncul saat mode tambah lokasi aktif, desktop tidak terpengaruh) */}

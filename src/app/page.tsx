@@ -165,6 +165,7 @@ function ToastBubble({ toast }: { toast: ToastState }) {
 export default function HomePage() {
   const [userCoords, setUserCoords] = useState<LngLat | null>(null);
   const [isPermissionModalOpen, setIsPermissionModalOpen] = useState(false);
+  const [isLocatingUser, setIsLocatingUser] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('WARGA');
   const [isSimulationActive, setIsSimulationActive] = useState(false);
   const [radiusMultiplier, setRadiusMultiplier] = useState(1);
@@ -359,6 +360,7 @@ export default function HomePage() {
       saveLocationPref({ mode: 'GRANTED' });
       setUserCoords(coordinates);
       setIsPermissionModalOpen(false);
+      setFocusRequest((previous) => ({ coordinates, nonce: (previous?.nonce ?? 0) + 1 }));
       showToast('Lokasi Anda aktif. Memantau bencana di sekitar Anda.');
     },
     [showToast],
@@ -423,6 +425,34 @@ export default function HomePage() {
     setFocusRequest((previous) => ({ coordinates, nonce: (previous?.nonce ?? 0) + 1 }));
   }, []);
 
+  const handleRequestMyLocation = useCallback((): void => {
+    const savedPref = loadLocationPref();
+    if (savedPref?.mode !== 'GRANTED') {
+      setIsPermissionModalOpen(true);
+      return;
+    }
+    if (!('geolocation' in navigator)) {
+      if (userCoords) handleFocusLocation(userCoords);
+      showToast('Browser tidak mendukung GPS. Menampilkan lokasi tersimpan.', 'info');
+      return;
+    }
+    setIsLocatingUser(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords: LngLat = [pos.coords.longitude, pos.coords.latitude];
+        setUserCoords(coords);
+        handleFocusLocation(coords);
+        setIsLocatingUser(false);
+      },
+      () => {
+        setIsLocatingUser(false);
+        if (userCoords) handleFocusLocation(userCoords);
+        setIsPermissionModalOpen(true);
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 },
+    );
+  }, [handleFocusLocation, showToast, userCoords]);
+
   const handleOpenEducationFromTopBar = useCallback((): void => {
     setActiveEducationCategory(null);
     setIsEducationOpen(true);
@@ -436,7 +466,7 @@ export default function HomePage() {
   const handleCloseEducation = useCallback((): void => setIsEducationOpen(false), []);
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-slate-100">
+    <main className="relative h-screen h-[100dvh] w-screen overflow-hidden bg-slate-100">
       {/* Gradient scrim untuk iOS notch area */}
       <div className="sigap-notch-scrim" aria-hidden="true" />
       
@@ -458,6 +488,8 @@ export default function HomePage() {
           setPickedCoords(null);
           setIsPickingLocation(false);
         }}
+        onRequestMyLocation={handleRequestMyLocation}
+        isLocatingUser={isLocatingUser}
       />
 
       <TopBar
