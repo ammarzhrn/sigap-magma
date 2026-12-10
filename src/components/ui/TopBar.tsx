@@ -3,6 +3,7 @@
 import { BookOpen, FlaskConical, SlidersHorizontal, Users } from 'lucide-react';
 import type { HazardSeverity } from '@/types/hazard';
 import { NEUTRAL_BADGE, SEVERITY_THEME, type ViewMode } from './uiShared';
+import { PWAInstallPrompt } from './PWAInstallPrompt';
 
 export interface TopBarProps {
   /** Status keamanan lokasi pengguna; null jika lokasi belum tersedia. */
@@ -46,7 +47,7 @@ export function TopBar({
   const offlineTimeLabel = !isLive && lastUpdatedAt ? formatCompactTime(lastUpdatedAt) : null;
 
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-[500] p-2 sm:p-4">
+    <header className="sigap-topbar p-2 sm:p-4">
       <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2">
         {/* Pill status lokasi */}
         <div
@@ -87,6 +88,8 @@ export function TopBar({
         </div>
 
         <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+          <PWAInstallPrompt />
+          
           {/* Segmented toggle */}
           <div
             role="radiogroup"

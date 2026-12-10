@@ -31,12 +31,28 @@ export const metadata: Metadata = {
   description:
     "Sistem informasi geospasial kebencanaan untuk warga. Lakukan pelaporan hazard langsung dari lapangan.",
   manifest: "/manifest.json",
-  themeColor: "#3b82f6",
   appleWebApp: {
     capable: true,
-    statusBarStyle: "default",
-    title: "Sigap Magma",
+    statusBarStyle: "black-translucent",
+    title: "SIGAP MAGMA",
   },
+  icons: {
+    icon: [
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [
+      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
+  },
+};
+
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 5,
+  viewportFit: "cover",
+  themeColor: "#0B1120",
 };
 
 // PWA script for service worker registration
@@ -65,10 +81,6 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <head>
-        <link rel="manifest" href="/manifest.json" />
-        <meta name="theme-color" content="#3b82f6" />
-        <link rel="apple-touch-icon" href="/favicon-192x192.png" />
-        <meta name="mobile-web-app-capable" content="yes" />
         <script dangerouslySetInnerHTML={{ __html: pwaScript }} />
       </head>
       <body className="min-h-full flex flex-col">{children}</body>

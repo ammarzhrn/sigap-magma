@@ -5,6 +5,28 @@
   color-scheme: light;
 }
 
+/* iOS Safe Area Support */
+@supports (padding: max(0px)) {
+  body {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* Utility classes untuk safe area */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 1rem);
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.top-safe {
+  top: env(safe-area-inset-top, 0px);
+}
+
 html,
 body {
   height: 100%;
@@ -188,4 +210,47 @@ body {
   max-height: none !important;
   padding: 0 !important;
   margin: 0 !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* iOS Notch Support - Full Bleed Map (Google Maps style)            */
+/* ------------------------------------------------------------------ */
+
+/* Map container full bleed sampai ujung layar termasuk notch area */
+.sigap-map-container {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 0;
+}
+
+/* Gradient scrim di area notch iOS agar status bar tetap terbaca */
+.sigap-notch-scrim {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(env(safe-area-inset-top, 0px) + 60px);
+  background: linear-gradient(
+    to bottom,
+    rgba(15, 23, 42, 0.5) 0%,
+    rgba(15, 23, 42, 0.3) 50%,
+    transparent 100%
+  );
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* TopBar positioning aware safe area */
+.sigap-topbar {
+  position: fixed;
+  top: env(safe-area-inset-top, 0px);
+  left: 0;
+  right: 0;
+  z-index: 500;
+  pointer-events: none;
 }

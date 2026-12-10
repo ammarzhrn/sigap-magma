@@ -437,6 +437,9 @@ export default function HomePage() {
 
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-slate-100">
+      {/* Gradient scrim untuk iOS notch area */}
+      <div className="sigap-notch-scrim" aria-hidden="true" />
+      
       <MapView
         initialCenter={DEFAULT_LOCATION.coordinates}
         userCoords={userCoords}

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Background rounded square dengan safe padding -->
+  <rect x="0" y="0" width="512" height="512" rx="102.4" fill="#0B1120"/>
+  
+  <!-- Safe area untuk maskable: 384x384 centered (64px padding semua sisi) -->
+  <g transform="translate(256, 256)">
+    <!-- Siluet gunung berapi -->
+    <g transform="translate(0, 20)">
+      <!-- Gunung utama -->
+      <path d="M -80 80 L 0 -100 L 80 80 Z" fill="#F97316"/>
+      <!-- Kawah/puncak dengan gradasi -->
+      <path d="M -20 -50 L 0 -100 L 20 -50 L 0 -40 Z" fill="#EF4444"/>
+      <!-- Lava flow -->
+      <path d="M 0 -40 L -15 0 L -10 20 L 0 10 L 10 20 L 15 0 Z" fill="#EF4444" opacity="0.8"/>
+    </g>
+    
+    <!-- Gelombang radar/seismik (3 lingkaran konsentris) -->
+    <g transform="translate(0, 20)">
+      <circle cx="0" cy="0" r="130" fill="none" stroke="#FFFFFF" stroke-width="4" opacity="0.6"/>
+      <circle cx="0" cy="0" r="100" fill="none" stroke="#FFFFFF" stroke-width="4" opacity="0.8"/>
+      <circle cx="0" cy="0" r="70" fill="none" stroke="#FFFFFF" stroke-width="4" opacity="1"/>
+      
+      <!-- Gelombang seismik horizontal -->
+      <path d="M -140 0 L -130 0" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
+      <path d="M 130 0 L 140 0" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
+      <path d="M 0 -140 L 0 -130" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
+      <path d="M 0 130 L 0 140" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
+    </g>
+  </g>
+</svg>
