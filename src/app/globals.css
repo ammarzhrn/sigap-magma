@@ -23,6 +23,18 @@
 html,
 body {
   height: 100%;
+  overscroll-behavior: none;
+}
+
+/* iOS Home Screen PWA (viewport-fit=cover + black-translucent):
+   100vh memicu WebKit memperluas viewport dari tinggi launch ke layar penuh fisik (menghilangkan pita putih bawah) */
+@media (display-mode: standalone) {
+  html,
+  body {
+    height: 100vh;
+    min-height: 100vh;
+    background: #0b1120;
+  }
 }
 
 body {

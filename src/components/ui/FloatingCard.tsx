@@ -871,7 +871,11 @@ export function FloatingCard({
       <aside
       ref={cardRef}
       aria-label="Ringkasan keamanan lokasi"
-      className="fixed inset-x-2 bottom-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] z-[450] flex max-h-[72dvh] flex-col rounded-2xl border border-slate-200/80 bg-white/95 shadow-2xl backdrop-blur-xl md:inset-x-auto md:bottom-4 md:left-4 md:top-24 md:max-h-none md:w-[400px]"
+      className={`fixed z-[450] flex flex-col border border-slate-200/80 bg-white/95 shadow-2xl backdrop-blur-xl transition-[left,right,bottom,border-radius] duration-200 md:inset-x-auto md:bottom-4 md:left-4 md:top-24 md:max-h-none md:w-[400px] md:rounded-2xl md:pb-0 ${
+        isExpanded
+          ? 'inset-x-0 bottom-0 max-h-[78dvh] rounded-t-3xl rounded-b-none pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]'
+          : 'inset-x-2 bottom-2 max-h-[72dvh] rounded-2xl [@media(display-mode:standalone)]:bottom-[max(0.5rem,calc(env(safe-area-inset-bottom,0px)-1.35rem))]'
+      }`}
     >
       {/* ---------- Header: status + headline ---------- */}
       <header className="shrink-0 border-b border-slate-200/70 px-4 pb-3 pt-2 md:pt-4">

@@ -466,7 +466,7 @@ export default function HomePage() {
   const handleCloseEducation = useCallback((): void => setIsEducationOpen(false), []);
 
   return (
-    <main className="relative h-screen h-[100dvh] w-screen overflow-hidden bg-slate-100">
+    <main className="fixed inset-0 overflow-hidden bg-slate-950">
       {/* Gradient scrim untuk iOS notch area */}
       <div className="sigap-notch-scrim" aria-hidden="true" />
       

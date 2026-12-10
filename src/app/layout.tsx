@@ -85,7 +85,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: pwaScript }} />
       </head>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="h-full overflow-hidden">{children}</body>
     </html>
   );
 }
