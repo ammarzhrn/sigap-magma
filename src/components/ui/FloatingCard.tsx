@@ -1603,14 +1603,13 @@ export function FloatingCard({
                         new CustomEvent('sigap:prepare-snapshot', {
                           detail: {
                             coordinates: activeHazard.coordinates,
-                            radiusKm: activeHazard.krbZones?.length
-                              ? Math.max(activeHazard.radiusKm, 14)
-                              : activeHazard.radiusKm,
+                            radiusKm: activeHazard.radiusKm,
                           },
                         }),
                       );
                       window.setTimeout(() => {
                         openWhatsAppShare(message);
+                        window.dispatchEvent(new CustomEvent('sigap:restore-snapshot'));
                       }, 450);
                       setShareToast('Menggeser peta ke bencana & membuka WhatsApp...');
                       window.setTimeout(() => setShareToast(null), 4000);

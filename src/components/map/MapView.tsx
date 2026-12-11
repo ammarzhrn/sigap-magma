@@ -674,6 +674,10 @@ export function MapView({
     };
   }, []);
 
+  useEffect(() => {
+    setSnapshotTarget(null);
+  }, [selectedHazardId, isSafeZoneVisible]);
+
   const safeZone = useMemo(() => {
     if (!selectedHazard) return null;
     if (!isSafeZoneVisible && !snapshotTarget) return null;

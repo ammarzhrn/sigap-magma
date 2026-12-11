@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getMagmaBearerToken, hasMagmaCredentials } from '@/lib/magmaClient';
 
 const DEFAULT_BASE_URL = 'https://vsi.esdm.go.id/data';
 const ALLOWED_WMS_PARAMS = new Set([
@@ -22,7 +23,6 @@ export async function GET(request: Request): Promise<Response> {
   const baseUrl = (process.env.MAGMA_API_BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, '');
   const upstreamUrl = new URL(`${baseUrl}/api/public/geohazard/map-layer/wms`);
 
-  // Allowlist parameter WMS agar tidak ada injeksi parameter asing (Pasal 7.3)
   for (const [key, value] of searchParams.entries()) {
     const normalizedKey = key.toLowerCase();
     if (ALLOWED_WMS_PARAMS.has(normalizedKey) && value.length <= 256) {
@@ -42,15 +42,27 @@ export async function GET(request: Request): Promise<Response> {
     return NextResponse.json({ error: 'Parameter layers WMS tidak valid.' }, { status: 400 });
   }
 
+  const headers: Record<string, string> = {
+    'User-Agent': 'SIGAP-MAGMA-Hackathon/1.0',
+    Accept: 'image/png,image/*;q=0.9,*/*;q=0.8',
+  };
+
+  if (hasMagmaCredentials()) {
+    try {
+      const token = await getMagmaBearerToken();
+      headers.Authorization = `Bearer ${token}`;
+    } catch {
+      // Tetap lanjutkan tanpa header jika token tidak tersedia
+    }
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 9000);
 
   try {
     const upstreamRes = await fetch(upstreamUrl.toString(), {
       method: 'GET',
-      headers: {
-        'User-Agent': 'SIGAP-MAGMA-Hackathon/1.0',
-      },
+      headers,
       signal: controller.signal,
     });
 

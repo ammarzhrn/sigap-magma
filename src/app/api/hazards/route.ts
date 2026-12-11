@@ -358,161 +358,6 @@ function dropDuplicatesOf(primary: UnifiedHazard[], candidates: UnifiedHazard[])
 }
 
 /* -------------------------------------------------------------------------- */
-/* Data mock (MAGMA_MOCK)                                                     */
-/* -------------------------------------------------------------------------- */
-
-/**
- * Bangun poligon sektoral KRB arah selatan-tenggara (memodelkan bukaan kawah
- * dan alur sungai berhulu di puncak seperti Kali Gendol/Kuning/Boyong).
- */
-function buildDirectionalKrbPolygon(
-  center: LngLat,
-  baseRadiusKm: number,
-  southExtensionKm: number,
-): Feature<Polygon> {
-  const [lng0, lat0] = center;
-  const kmPerDegLat = 110.574;
-  const kmPerDegLng = 111.32 * Math.cos((lat0 * Math.PI) / 180);
-  const steps = 48;
-  const ring: LngLat[] = [];
-
-  for (let i = 0; i < steps; i += 1) {
-    const bearingRad = (2 * Math.PI * i) / steps; // 0 = Utara, PI = Selatan
-    // Arah dominan Selatan-Tenggara (~165 derajat)
-    const directionalWeight = Math.max(0, Math.cos(bearingRad - (165 * Math.PI) / 180));
-    const radiusKm = baseRadiusKm + southExtensionKm * Math.pow(directionalWeight, 2.2);
-    const dLng = (radiusKm * Math.sin(bearingRad)) / kmPerDegLng;
-    const dLat = (radiusKm * Math.cos(bearingRad)) / kmPerDegLat;
-    ring.push([Number((lng0 + dLng).toFixed(5)), Number((lat0 + dLat).toFixed(5))]);
-  }
-  if (ring[0]) {
-    ring.push([...ring[0]]);
-  }
-
-  return {
-    type: 'Feature',
-    properties: {},
-    geometry: {
-      type: 'Polygon',
-      coordinates: [ring],
-    },
-  };
-}
-
-function buildMerapiKrbZones(): KrbZonePolygon[] {
-  const merapiSummit: LngLat = [110.4457, -7.5407];
-  return [
-    {
-      id: 'merapi-krb-1',
-      level: 'KRB_I',
-      label: 'KRB I – Potensi Lahar & Hujan Abu',
-      description:
-        'Kawasan berpotensi terlanda aliran lahar hujan di sepanjang lembah sungai berhulu di puncak serta hujan abu lebat.',
-      geometry: buildDirectionalKrbPolygon(merapiSummit, 6, 12),
-    },
-    {
-      id: 'merapi-krb-2',
-      level: 'KRB_II',
-      label: 'KRB II – Aliran Awan Panas & Lontaran Batu',
-      description:
-        'Kawasan berpotensi terlanda awan panas guguran, aliran lava, lontaran batu pijar, dan hujan abu lebat. Wajib siap mengungsi.',
-      geometry: buildDirectionalKrbPolygon(merapiSummit, 4.5, 8.5),
-    },
-    {
-      id: 'merapi-krb-3',
-      level: 'KRB_III',
-      label: 'KRB III – Zona Terlarang / Bahaya Tinggi',
-      description:
-        'Kawasan yang sering terlanda awan panas, aliran lava, guguran batu, dan gas beracun. Tidak direkomendasikan untuk hunian tetap.',
-      geometry: buildDirectionalKrbPolygon(merapiSummit, 3, 4.5),
-    },
-  ];
-}
-
-function buildMockHazards(nowIso: string): UnifiedHazard[] {
-  return [
-    {
-      id: 'mock-merapi-level-iii',
-      source: 'MAGMA_MOCK',
-      category: 'GUNUNG_API',
-      title: 'Gunung Merapi – Level III (Siaga)',
-      severity: 'SIAGA',
-      radiusKm: 7,
-      coordinates: [110.4457, -7.5407],
-      summary:
-        'Aktivitas guguran lava dan awan panas guguran meningkat. Potensi bahaya berada di sektor selatan–tenggara dalam radius 7 km dari puncak.',
-      advice:
-        'Jangan beraktivitas dalam radius 7 km dari puncak, siapkan masker dan kacamata pelindung, dan ikuti arahan BPBD serta PVMBG.',
-      technicalDetail: {
-        'Tingkat aktivitas': 'Level III (Siaga)',
-        'Pos pengamatan': 'POS PGA Kaliurang & Babadan',
-        'Radius bahaya (km)': 7,
-        'Ketinggian puncak (mdpl)': 2930,
-        'Potensi bahaya': 'Guguran lava, awan panas, lontaran material vulkanik',
-        'Kegempaan 24 jam': '118 Guguran, 14 Fase Banyak, 3 Vulkanik Dangkal',
-        'Rujukan': 'Data simulasi MAGMA Indonesia',
-      },
-      observationImageUrl: 'https://magma.vsi.esdm.go.id/img/ga/MER/MERAPI.jpg',
-      observationCaption:
-        'Gunung api terlihat jelas hingga tertutup kabut. Asap kawah utama berwarna putih dengan intensitas sedang tinggi sekitar 100 m dari puncak.',
-      seismicSeries: [
-        { label: '03 Des', count: 94 },
-        { label: '04 Des', count: 108 },
-        { label: '05 Des', count: 102 },
-        { label: '06 Des', count: 121 },
-        { label: '07 Des', count: 115 },
-        { label: '08 Des', count: 129 },
-        { label: '09 Des', count: 135 },
-      ],
-      krbZones: buildMerapiKrbZones(),
-      updatedAt: nowIso,
-    },
-    {
-      id: 'mock-bandung-selatan-gerakan-tanah',
-      source: 'MAGMA_MOCK',
-      category: 'GERAKAN_TANAH',
-      title: 'Potensi Gerakan Tanah – Bandung Selatan',
-      severity: 'WASPADA',
-      radiusKm: 4,
-      coordinates: [107.5043, -7.1861],
-      summary:
-        'Curah hujan tinggi meningkatkan potensi longsor di lereng curam wilayah Bandung Selatan, terutama sekitar Pangalengan dan Ciwidey.',
-      advice:
-        'Hindari area lereng curam dan tebing saat hujan deras, perhatikan retakan tanah atau mata air yang keruh, dan siapkan jalur evakuasi.',
-      technicalDetail: {
-        'Zona potensi': 'Menengah',
-        'Radius bahaya (km)': 4,
-        'Pemicu utama': 'Curah hujan tinggi',
-        'Jenis gerakan tanah': 'Longsoran translasional dan aliran bahan rombakan',
-        'Rujukan': 'Data simulasi MAGMA Indonesia',
-      },
-      updatedAt: nowIso,
-    },
-    {
-      id: 'mock-selat-sunda-tsunami',
-      source: 'MAGMA_MOCK',
-      category: 'TSUNAMI',
-      title: 'Peringatan Dini Tsunami – Selat Sunda',
-      severity: 'WASPADA',
-      radiusKm: 15,
-      coordinates: [105.4231, -6.1021],
-      summary:
-        'Aktivitas vulkanik di sekitar Anak Krakatau dan potensi longsoran bawah laut memicu status waspada tsunami di pesisir Selat Sunda.',
-      advice:
-        'Warga pesisir perlu mengetahui jalur dan titik kumpul evakuasi. Jika air laut surut mendadak atau terjadi gempa kuat, segera menuju tempat tinggi.',
-      technicalDetail: {
-        'Sumber potensi': 'Aktivitas vulkanik dan longsoran bawah laut',
-        'Radius waspada (km)': 15,
-        'Perkiraan waktu tiba': '< 30 menit',
-        'Wilayah terdampak': 'Pesisir Banten dan Lampung Selatan',
-        'Rujukan': 'Data simulasi MAGMA Indonesia',
-      },
-      updatedAt: nowIso,
-    },
-  ];
-}
-
-/* -------------------------------------------------------------------------- */
 /* Handler                                                                    */
 /* -------------------------------------------------------------------------- */
 
@@ -546,15 +391,10 @@ async function getCachedHazardsPayload(): Promise<HazardsApiResponse> {
   const usgsHazards =
     usgsResult.status === 'fulfilled' ? dropDuplicatesOf(bmkgHazards, usgsResult.value) : [];
 
-  // Pasal 8 Ketentuan Teknis: jangan mencampur data simulasi apabila data resmi MAGMA API aktif
-  const useMockFallback = magmaHazards.length === 0;
-  const mockHazards = useMockFallback ? buildMockHazards(generatedAt) : [];
-
   const hazards = sortHazards([
     ...magmaHazards,
     ...bmkgHazards,
     ...usgsHazards,
-    ...mockHazards,
   ]);
 
   return {
@@ -565,7 +405,7 @@ async function getCachedHazardsPayload(): Promise<HazardsApiResponse> {
         MAGMA_API: toSourceStatus(magmaResult),
         BMKG: toSourceStatus(bmkgResult),
         USGS: toSourceStatus(usgsResult),
-        MAGMA_MOCK: { ok: useMockFallback, count: mockHazards.length },
+        MAGMA_MOCK: { ok: false, count: 0 },
       },
     },
   };

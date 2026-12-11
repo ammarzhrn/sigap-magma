@@ -246,17 +246,16 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
   const validBearing = Number.isFinite(bearingDeg) ? bearingDeg : 45;
   const bearingRad = ((validBearing - 90) * Math.PI) / 180;
 
-  const hasVolcanoKrb = catCode === 'GUNUNG_API' || krbLevel !== null;
+  const hasVolcanoKrb = false;
 
   // Panel peta diperbesar: 760 x 630 px (~64% bidang kartu)
   const mapW = 608;
   const mapH = 504;
 
-  // Geser pusat kamera sedikit ke sektor selatan-tenggara jika merender KRB gunung api agar lidah KRB I/II/III masuk utuh
-  const viewCenterLat = hasVolcanoKrb ? hazardLat - 0.042 : hazardLat;
-  const viewCenterLng = hasVolcanoKrb ? hazardLng + 0.012 : hazardLng;
+  const viewCenterLat = hazardLat;
+  const viewCenterLng = hazardLng;
 
-  const effectiveSpanKm = hasVolcanoKrb ? Math.max(radiusKm + 3, 14) : radiusKm + 3;
+  const effectiveSpanKm = radiusKm + 3;
   const totalDiameterMeters = effectiveSpanKm * 2.35 * 1000;
   const rawZoom = Math.log2(
     (156543.03392 * Math.cos((viewCenterLat * Math.PI) / 180) * 384) / totalDiameterMeters,
