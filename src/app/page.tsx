@@ -524,6 +524,15 @@ export default function HomePage() {
         onOpenEducation={handleOpenEducationFromTopBar}
         isLive={isLive}
         lastUpdatedAt={lastUpdatedAt}
+        mobileVisualPreview={
+          <MapVisualPreviewCard
+            variant="mobile-topbar"
+            slides={activeVisualSlides}
+            onOpenSlide={(idx) => setLightboxSlideIndex(idx)}
+            onImageError={markBrokenUrl}
+            hidden={isPickingLocation || isEducationOpen || isPermissionModalOpen}
+          />
+        }
       />
 
       <FloatingCard
@@ -567,6 +576,7 @@ export default function HomePage() {
       />
 
       <MapVisualPreviewCard
+        variant="desktop-map"
         slides={activeVisualSlides}
         onOpenSlide={(idx) => setLightboxSlideIndex(idx)}
         onImageError={markBrokenUrl}

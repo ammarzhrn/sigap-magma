@@ -363,7 +363,7 @@ function VolcanoLivePanel({
             <span className="text-[10px] font-medium text-slate-500">MAGMA Indonesia, PVMBG</span>
           </div>
           <div className="space-y-2.5 p-2.5">
-            {validVisuals.slice(0, 2).map((item) => (
+            {validVisuals.map((item) => (
               <figure key={item.id} className="overflow-hidden rounded-lg border border-slate-200 bg-white">
                 <button
                   type="button"

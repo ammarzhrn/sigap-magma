@@ -57,7 +57,7 @@ export function VisualLightboxModal({
       aria-modal="true"
       aria-label={`Dokumentasi visual ${current.title}`}
       onClick={onClose}
-      className="fixed inset-0 z-[2100] flex items-center justify-center bg-slate-950/90 p-3 backdrop-blur-md sm:p-6"
+      className="fixed inset-0 z-[2100] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm sm:p-6"
     >
       <div
         onClick={(event) => event.stopPropagation()}
@@ -77,23 +77,23 @@ export function VisualLightboxModal({
             else goPrev();
           }
         }}
-        className="flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-900 text-white shadow-2xl"
+        className="flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white text-slate-900 shadow-2xl"
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-3.5 py-2.5 sm:px-5 sm:py-3">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200/80 bg-white px-3.5 py-2.5 sm:px-5 sm:py-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/20 px-2 py-0.5 text-[11px] font-semibold text-sky-300 ring-1 ring-inset ring-sky-400/30">
-                <Camera className="h-3 w-3" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-inset ring-slate-200">
+                <Camera className="h-3 w-3 text-slate-600" aria-hidden="true" />
                 {current.badge}
               </span>
               {slides.length > 1 ? (
-                <span className="font-mono text-xs text-slate-400">
+                <span className="font-mono text-xs font-medium text-slate-500">
                   {safeIndex + 1} / {slides.length}
                 </span>
               ) : null}
             </div>
-            <h2 className="mt-1 truncate text-sm font-bold text-white sm:text-base">
+            <h2 className="mt-1 truncate text-sm font-bold text-slate-900 sm:text-base">
               {current.title}
             </h2>
           </div>
@@ -102,14 +102,14 @@ export function VisualLightboxModal({
             type="button"
             onClick={onClose}
             aria-label="Tutup pratinjau visual"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-800 text-slate-300 transition hover:bg-slate-700 hover:text-white active:scale-95"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 active:scale-95"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Image Stage */}
-        <div className="relative flex min-h-[220px] items-center justify-center bg-black sm:min-h-[340px]">
+        <div className="relative flex min-h-[220px] items-center justify-center bg-slate-950 sm:min-h-[340px]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             key={current.imageUrl}
@@ -125,7 +125,7 @@ export function VisualLightboxModal({
                 type="button"
                 onClick={goPrev}
                 aria-label="Dokumentasi sebelumnya"
-                className="absolute left-2.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-slate-950/75 text-white shadow-lg backdrop-blur-sm transition hover:bg-slate-900 active:scale-95 sm:left-4"
+                className="absolute left-2.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200/80 bg-white/90 text-slate-900 shadow-lg backdrop-blur-md transition hover:bg-white active:scale-95 sm:left-4"
               >
                 <ChevronLeft className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -133,7 +133,7 @@ export function VisualLightboxModal({
                 type="button"
                 onClick={goNext}
                 aria-label="Dokumentasi berikutnya"
-                className="absolute right-2.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/15 bg-slate-950/75 text-white shadow-lg backdrop-blur-sm transition hover:bg-slate-900 active:scale-95 sm:right-4"
+                className="absolute right-2.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200/80 bg-white/90 text-slate-900 shadow-lg backdrop-blur-md transition hover:bg-white active:scale-95 sm:right-4"
               >
                 <ChevronRight className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -142,7 +142,7 @@ export function VisualLightboxModal({
         </div>
 
         {/* Footer & Dots */}
-        <div className="border-t border-slate-800 bg-slate-900/95 px-3.5 py-2.5 sm:px-5 sm:py-3">
+        <div className="border-t border-slate-200/80 bg-white px-3.5 py-2.5 sm:px-5 sm:py-3">
           {slides.length > 1 ? (
             <div className="mb-2 flex items-center justify-center gap-1.5">
               {slides.map((slide, idx) => (
@@ -152,23 +152,23 @@ export function VisualLightboxModal({
                   onClick={() => onChangeIndex(idx)}
                   aria-label={`Lihat dokumentasi ${idx + 1}: ${slide.title}`}
                   className={`h-2 rounded-full transition-all ${
-                    idx === safeIndex ? 'w-6 bg-sky-400' : 'w-2 bg-slate-600 hover:bg-slate-500'
+                    idx === safeIndex ? 'w-6 bg-slate-900' : 'w-2 bg-slate-300 hover:bg-slate-400'
                   }`}
                 />
               ))}
             </div>
           ) : null}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-            <span>{current.subtitle ?? 'MAGMA Indonesia, PVMBG'}</span>
-            <span className="text-[11px] text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+            <span className="font-medium text-slate-700">{current.subtitle ?? 'MAGMA Indonesia, PVMBG'}</span>
+            <span className="text-[11px] text-slate-500">
               {slides.length > 1 ? 'Geser kiri/kanan untuk berpindah · ' : ''}
               Sumber: MAGMA Indonesia, PVMBG
             </span>
           </div>
 
           {current.caption ? (
-            <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-slate-200 sm:text-sm">
+            <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-slate-700 sm:text-sm">
               {current.caption}
             </p>
           ) : null}

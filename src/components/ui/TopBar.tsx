@@ -1,6 +1,7 @@
 'use client';
 
 import { BookOpen, FlaskConical, SlidersHorizontal, Users } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { HazardSeverity } from '@/types/hazard';
 import { NEUTRAL_BADGE, SEVERITY_THEME, type ViewMode } from './uiShared';
 import { PWAInstallPrompt } from './PWAInstallPrompt';
@@ -17,6 +18,8 @@ export interface TopBarProps {
   isLive?: boolean;
   /** Timestamp ISO data terakhir untuk ditampilkan saat mode offline/cache aktif. */
   lastUpdatedAt?: string | null;
+  /** Kartu pratinjau visual khusus layar ponsel (relatif di bawah Simulasi & Edukasi). */
+  mobileVisualPreview?: ReactNode;
 }
 
 const VIEW_MODES: ReadonlyArray<{ value: ViewMode; label: string; icon: typeof Users }> = [
@@ -42,6 +45,7 @@ export function TopBar({
   onOpenEducation,
   isLive = true,
   lastUpdatedAt = null,
+  mobileVisualPreview = null,
 }: TopBarProps) {
   const theme = userStatus ? SEVERITY_THEME[userStatus] : null;
   const offlineTimeLabel = !isLive && lastUpdatedAt ? formatCompactTime(lastUpdatedAt) : null;
@@ -145,6 +149,8 @@ export function TopBar({
             Edukasi
           </button>
         </div>
+
+        {mobileVisualPreview}
       </div>
     </header>
   );
