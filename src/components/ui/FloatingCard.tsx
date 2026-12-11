@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import type { GeohazardLocationAudit } from '@/types/magmaPublic';
 import type { VolcanoLiveObservation } from '@/types/magmaLive';
+import { useHazardVisuals } from '@/hooks/useHazardVisuals';
 import { EDUCATION_ARTICLES } from '@/data/education';
 import { analyzeUserRisk, evaluateWatchlist, generateSafeZone } from '@/lib/spatialEngine';
 import type {
@@ -306,40 +307,22 @@ function buildHeadline(analysis: UserRiskAnalysis | null, hasHazards: boolean): 
 function VolcanoLivePanel({
   volcanoCode,
   volcanoTitle,
+  liveData,
+  isLoading,
+  onImageError,
+  onOpenSlideById,
 }: {
   volcanoCode: string;
   volcanoTitle: string;
+  liveData: VolcanoLiveObservation | null;
+  isLoading: boolean;
+  onImageError: (url: string) => void;
+  onOpenSlideById?: (slideId: string) => void;
 }) {
-  const [liveData, setLiveData] = useState<VolcanoLiveObservation | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [brokenUrls, setBrokenUrls] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
-    const controller = new AbortController();
-    setIsLoading(true);
     setBrokenUrls(new Set());
-
-    fetch(`/api/magma/volcano-live?code=${encodeURIComponent(volcanoCode)}`, {
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return (await res.json()) as VolcanoLiveObservation;
-      })
-      .then((payload) => {
-        setLiveData(payload);
-      })
-      .catch((error) => {
-        if (error instanceof DOMException && error.name === 'AbortError') return;
-        setLiveData(null);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setIsLoading(false);
-        }
-      });
-
-    return () => controller.abort();
   }, [volcanoCode]);
 
   const validVisuals = (liveData?.visuals ?? []).filter((item) => !brokenUrls.has(item.imageUrl));
@@ -353,6 +336,7 @@ function VolcanoLivePanel({
       next.add(url);
       return next;
     });
+    onImageError(url);
   };
 
   if (isLoading && !liveData) {
@@ -381,16 +365,24 @@ function VolcanoLivePanel({
           <div className="space-y-2.5 p-2.5">
             {validVisuals.slice(0, 2).map((item) => (
               <figure key={item.id} className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-                <div className="relative aspect-[16/9] w-full bg-slate-900">
+                <button
+                  type="button"
+                  onClick={() => onOpenSlideById?.(`cctv-${item.id}`)}
+                  aria-label={`Perbesar CCTV ${item.station}`}
+                  className="group relative block aspect-[16/9] w-full cursor-zoom-in overflow-hidden bg-slate-900 text-left"
+                >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={item.imageUrl}
                     alt={`${item.station} — ${volcanoTitle}`}
                     loading="lazy"
                     onError={() => markBroken(item.imageUrl)}
-                    className="h-full w-full object-cover"
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />
-                </div>
+                  <span className="pointer-events-none absolute bottom-2 right-2 rounded-md bg-slate-950/75 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+                    Ketuk perbesar
+                  </span>
+                </button>
                 <figcaption className="px-2.5 py-2 text-[11px] leading-snug text-slate-600">
                   <span className="font-semibold text-slate-800">{item.station}</span> ·{' '}
                   <span>
@@ -455,10 +447,14 @@ function ObservationVisualCard({
   title,
   imageUrl,
   caption,
+  onPreviewClick,
+  onImageError,
 }: {
   title: string;
   imageUrl?: string;
   caption?: string;
+  onPreviewClick?: () => void;
+  onImageError?: (url: string) => void;
 }) {
   const [hasImageError, setHasImageError] = useState(false);
 
@@ -475,16 +471,27 @@ function ObservationVisualCard({
       </div>
 
       {imageUrl && !hasImageError ? (
-        <div className="relative aspect-[16/9] w-full bg-slate-900">
+        <button
+          type="button"
+          onClick={() => onPreviewClick?.()}
+          aria-label={`Perbesar foto observasi visual ${title}`}
+          className="group relative block aspect-[16/9] w-full cursor-zoom-in overflow-hidden bg-slate-900 text-left"
+        >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={imageUrl}
             alt={`Foto observasi visual ${title}`}
             loading="lazy"
-            onError={() => setHasImageError(true)}
-            className="h-full w-full object-cover"
+            onError={() => {
+              setHasImageError(true);
+              onImageError?.(imageUrl);
+            }}
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
           />
-        </div>
+          <span className="pointer-events-none absolute bottom-2 right-2 rounded-md bg-slate-950/75 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+            Ketuk perbesar
+          </span>
+        </button>
       ) : (
         <div className="flex items-center gap-2.5 bg-slate-100/80 px-3 py-3 text-xs text-slate-600">
           <Camera className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
@@ -501,6 +508,40 @@ function ObservationVisualCard({
         </p>
       ) : null}
     </div>
+  );
+}
+
+function TechnicalVisualSection({
+  hazard,
+  onOpenVisualSlide,
+}: {
+  hazard: UnifiedHazard;
+  onOpenVisualSlide?: (slideId: string) => void;
+}) {
+  const { volcanoCode, liveData, isLoadingLive, markBrokenUrl } = useHazardVisuals(hazard);
+
+  return (
+    <>
+      {volcanoCode ? (
+        <VolcanoLivePanel
+          key={`live-${volcanoCode}`}
+          volcanoCode={volcanoCode}
+          volcanoTitle={hazard.title}
+          liveData={liveData}
+          isLoading={isLoadingLive}
+          onImageError={markBrokenUrl}
+          onOpenSlideById={onOpenVisualSlide}
+        />
+      ) : null}
+      <ObservationVisualCard
+        key={hazard.id}
+        title={hazard.title}
+        imageUrl={hazard.observationImageUrl}
+        caption={hazard.observationCaption}
+        onPreviewClick={() => onOpenVisualSlide?.(`pga-${hazard.id}`)}
+        onImageError={markBrokenUrl}
+      />
+    </>
   );
 }
 
@@ -627,6 +668,7 @@ export interface FloatingCardProps {
   onSelectHazard: (id: string | null) => void;
   isSafeZoneVisible: boolean;
   onSafeZoneVisibleChange: (visible: boolean) => void;
+  onOpenVisualSlide?: (slideId: string) => void;
   isSimulationActive: boolean;
   radiusMultiplier: number;
   onRadiusMultiplierChange: (value: number) => void;
@@ -655,6 +697,7 @@ export function FloatingCard({
   onSelectHazard,
   isSafeZoneVisible,
   onSafeZoneVisibleChange,
+  onOpenVisualSlide,
   isSimulationActive,
   radiusMultiplier,
   onRadiusMultiplierChange,
@@ -1477,28 +1520,9 @@ export function FloatingCard({
           ) : (
             <section>
               <h3 className="mb-2 text-sm font-semibold text-slate-900">Parameter teknis</h3>
-              {activeHazard.category === 'GUNUNG_API'
-                ? (() => {
-                    const rawCode = String(
-                      activeHazard.technicalDetail['Kode Gunung Api'] ??
-                        activeHazard.id.replace(/^magma-volcano-/i, ''),
-                    )
-                      .trim()
-                      .toUpperCase();
-                    return /^[A-Z0-9]{2,6}$/.test(rawCode) ? (
-                      <VolcanoLivePanel
-                        key={`live-${rawCode}`}
-                        volcanoCode={rawCode}
-                        volcanoTitle={activeHazard.title}
-                      />
-                    ) : null;
-                  })()
-                : null}
-              <ObservationVisualCard
-                key={activeHazard.id}
-                title={activeHazard.title}
-                imageUrl={activeHazard.observationImageUrl}
-                caption={activeHazard.observationCaption}
+              <TechnicalVisualSection
+                hazard={activeHazard}
+                onOpenVisualSlide={onOpenVisualSlide}
               />
               {activeHazard.seismicSeries && activeHazard.seismicSeries.length >= 2 ? (
                 <SeismicMiniChart series={activeHazard.seismicSeries} />

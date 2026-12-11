@@ -833,7 +833,7 @@ export function MapView({
                 click: () => onSelectHazard(hazard.id),
               }}
             >
-              <Tooltip direction="top" offset={[0, -4]}>
+              <Tooltip direction="top" offset={[0, -8]} className="sigap-hazard-tooltip">
                 {hazard.title}
               </Tooltip>
             </Marker>

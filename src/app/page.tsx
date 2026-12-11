@@ -6,6 +6,9 @@ import { Check, Info, ShieldAlert, type LucideIcon } from 'lucide-react';
 import type { MapViewFocusRequest } from '@/components/map/MapView';
 import { EducationDrawer } from '@/components/ui/EducationDrawer';
 import { FloatingCard } from '@/components/ui/FloatingCard';
+import { MapVisualPreviewCard } from '@/components/ui/MapVisualPreviewCard';
+import { VisualLightboxModal } from '@/components/ui/VisualLightboxModal';
+import { useHazardVisuals } from '@/hooks/useHazardVisuals';
 import {
   DEFAULT_LOCATION,
   LocationPermissionModal,
@@ -171,6 +174,7 @@ export default function HomePage() {
   const [radiusMultiplier, setRadiusMultiplier] = useState(1);
   const [selectedHazardId, setSelectedHazardId] = useState<string | null>(null);
   const [isSafeZoneVisible, setIsSafeZoneVisible] = useState(false);
+  const [lightboxSlideIndex, setLightboxSlideIndex] = useState<number | null>(null);
   const [isEducationOpen, setIsEducationOpen] = useState(false);
   const [activeEducationCategory, setActiveEducationCategory] = useState<HazardCategory | null>(null);
   const [mapCenter, setMapCenter] = useState<LngLat>(DEFAULT_LOCATION.coordinates);
@@ -359,6 +363,20 @@ export default function HomePage() {
     [effectiveHazards, selectedHazardId, userAnalysis],
   );
 
+  const { slides: activeVisualSlides, markBrokenUrl } = useHazardVisuals(activeHazard);
+
+  useEffect(() => {
+    setLightboxSlideIndex(null);
+  }, [activeHazard?.id]);
+
+  const handleOpenVisualSlideById = useCallback(
+    (slideId: string) => {
+      const idx = activeVisualSlides.findIndex((slide) => slide.id === slideId);
+      setLightboxSlideIndex(idx >= 0 ? idx : 0);
+    },
+    [activeVisualSlides],
+  );
+
   /* ----- Handler ----- */
   const handleLocationGranted = useCallback(
     (coordinates: LngLat): void => {
@@ -526,6 +544,7 @@ export default function HomePage() {
         onSelectHazard={setSelectedHazardId}
         isSafeZoneVisible={isSafeZoneVisible}
         onSafeZoneVisibleChange={handleSafeZoneVisibleChange}
+        onOpenVisualSlide={handleOpenVisualSlideById}
         isSimulationActive={isSimulationActive}
         radiusMultiplier={radiusMultiplier}
         onRadiusMultiplierChange={setRadiusMultiplier}
@@ -545,6 +564,21 @@ export default function HomePage() {
         isOpen={isPermissionModalOpen}
         onLocationGranted={handleLocationGranted}
         onUseDefaultLocation={handleUseDefaultLocation}
+      />
+
+      <MapVisualPreviewCard
+        slides={activeVisualSlides}
+        onOpenSlide={(idx) => setLightboxSlideIndex(idx)}
+        onImageError={markBrokenUrl}
+        hidden={isPickingLocation || isEducationOpen || isPermissionModalOpen}
+      />
+
+      <VisualLightboxModal
+        slides={activeVisualSlides}
+        activeIndex={lightboxSlideIndex}
+        onChangeIndex={setLightboxSlideIndex}
+        onClose={() => setLightboxSlideIndex(null)}
+        onImageError={markBrokenUrl}
       />
 
       <Toast toast={toast} />
