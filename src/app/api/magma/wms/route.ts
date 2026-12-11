@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getMagmaBearerToken, hasMagmaCredentials } from '@/lib/magmaClient';
 
 const DEFAULT_BASE_URL = 'https://vsi.esdm.go.id/data';
+const ALLOWED_WMS_LAYER = 'stakeholder_pvmbg:Jabar_Zonasi';
 const ALLOWED_WMS_PARAMS = new Set([
   'service',
   'request',
@@ -38,8 +39,11 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   const layers = upstreamUrl.searchParams.get('layers') ?? '';
-  if (!/^[a-zA-Z0-9_.:,-]{1,120}$/.test(layers)) {
-    return NextResponse.json({ error: 'Parameter layers WMS tidak valid.' }, { status: 400 });
+  if (layers !== ALLOWED_WMS_LAYER) {
+    return NextResponse.json(
+      { error: 'Layer WMS tidak tersedia pada katalog resmi.' },
+      { status: 400 },
+    );
   }
 
   const headers: Record<string, string> = {

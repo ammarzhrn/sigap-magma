@@ -541,7 +541,7 @@ function CustomMapControls({
       ref={containerRef}
       className="pointer-events-none fixed right-3 bottom-6 z-[440] flex items-end gap-2 max-md:right-2.5 max-md:bottom-[calc(var(--sigap-card-offset,148px)+30px)] transition-[bottom] duration-200"
     >
-      {/* Kolom kiri: Toggle Zonasi PVMBG di atas Basemap Switcher */}
+      {/* Kolom kiri: Toggle Zona Longsor Jabar di atas Basemap Switcher */}
       <div className="pointer-events-auto flex flex-col items-end gap-2">
         <button
           type="button"
@@ -558,7 +558,7 @@ function CustomMapControls({
             className={`h-2 w-2 rounded-full ${showPvmbgWms ? 'bg-slate-950' : 'bg-amber-500'}`}
             aria-hidden="true"
           />
-          <span>Zonasi PVMBG</span>
+          <span>Zona Longsor Jabar</span>
         </button>
 
         <div
