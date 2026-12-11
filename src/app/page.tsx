@@ -174,6 +174,7 @@ export default function HomePage() {
   const [radiusMultiplier, setRadiusMultiplier] = useState(1);
   const [selectedHazardId, setSelectedHazardId] = useState<string | null>(null);
   const [isSafeZoneVisible, setIsSafeZoneVisible] = useState(false);
+  const [isCardExpanded, setIsCardExpanded] = useState(false);
   const [lightboxSlideIndex, setLightboxSlideIndex] = useState<number | null>(null);
   const [isEducationOpen, setIsEducationOpen] = useState(false);
   const [activeEducationCategory, setActiveEducationCategory] = useState<HazardCategory | null>(null);
@@ -530,7 +531,7 @@ export default function HomePage() {
             slides={activeVisualSlides}
             onOpenSlide={(idx) => setLightboxSlideIndex(idx)}
             onImageError={markBrokenUrl}
-            hidden={isPickingLocation || isEducationOpen || isPermissionModalOpen}
+            hidden={isPickingLocation || isEducationOpen || isPermissionModalOpen || isCardExpanded}
           />
         }
       />
@@ -553,6 +554,7 @@ export default function HomePage() {
         onSelectHazard={setSelectedHazardId}
         isSafeZoneVisible={isSafeZoneVisible}
         onSafeZoneVisibleChange={handleSafeZoneVisibleChange}
+        onExpandedChange={setIsCardExpanded}
         onOpenVisualSlide={handleOpenVisualSlideById}
         isSimulationActive={isSimulationActive}
         radiusMultiplier={radiusMultiplier}

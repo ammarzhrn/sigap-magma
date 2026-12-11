@@ -668,6 +668,7 @@ export interface FloatingCardProps {
   onSelectHazard: (id: string | null) => void;
   isSafeZoneVisible: boolean;
   onSafeZoneVisibleChange: (visible: boolean) => void;
+  onExpandedChange?: (expanded: boolean) => void;
   onOpenVisualSlide?: (slideId: string) => void;
   isSimulationActive: boolean;
   radiusMultiplier: number;
@@ -697,6 +698,7 @@ export function FloatingCard({
   onSelectHazard,
   isSafeZoneVisible,
   onSafeZoneVisibleChange,
+  onExpandedChange,
   onOpenVisualSlide,
   isSimulationActive,
   radiusMultiplier,
@@ -719,6 +721,10 @@ export function FloatingCard({
   const cardRef = useRef<HTMLElement>(null);
   const cardBodyRef = useRef<HTMLDivElement>(null);
   const [isExpanded, setIsExpanded] = useState(false);
+
+  useEffect(() => {
+    onExpandedChange?.(isExpanded);
+  }, [isExpanded, onExpandedChange]);
   const [hasCopiedShare, setHasCopiedShare] = useState(false);
   const [shareToast, setShareToast] = useState<string | null>(null);
 
