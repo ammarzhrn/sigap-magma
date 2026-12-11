@@ -17,9 +17,12 @@ import {
   Route,
   Search,
   Share2,
+  ShieldAlert,
   Trash2,
   X,
 } from 'lucide-react';
+import type { GeohazardLocationAudit } from '@/types/magmaPublic';
+import type { VolcanoLiveObservation } from '@/types/magmaLive';
 import { EDUCATION_ARTICLES } from '@/data/education';
 import { analyzeUserRisk, evaluateWatchlist, generateSafeZone } from '@/lib/spatialEngine';
 import type {
@@ -299,6 +302,154 @@ function buildHeadline(analysis: UserRiskAnalysis | null, hasHazards: boolean): 
 /* -------------------------------------------------------------------------- */
 /* Subkomponen kecil                                                          */
 /* -------------------------------------------------------------------------- */
+
+function VolcanoLivePanel({
+  volcanoCode,
+  volcanoTitle,
+}: {
+  volcanoCode: string;
+  volcanoTitle: string;
+}) {
+  const [liveData, setLiveData] = useState<VolcanoLiveObservation | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [brokenUrls, setBrokenUrls] = useState<ReadonlySet<string>>(new Set());
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setIsLoading(true);
+    setBrokenUrls(new Set());
+
+    fetch(`/api/magma/volcano-live?code=${encodeURIComponent(volcanoCode)}`, {
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return (await res.json()) as VolcanoLiveObservation;
+      })
+      .then((payload) => {
+        setLiveData(payload);
+      })
+      .catch((error) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+        setLiveData(null);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [volcanoCode]);
+
+  const validVisuals = (liveData?.visuals ?? []).filter((item) => !brokenUrls.has(item.imageUrl));
+  const validHelicorders = (liveData?.helicorders ?? []).filter(
+    (item) => !brokenUrls.has(item.imageUrl),
+  );
+
+  const markBroken = (url: string) => {
+    setBrokenUrls((prev) => {
+      const next = new Set(prev);
+      next.add(url);
+      return next;
+    });
+  };
+
+  if (isLoading && !liveData) {
+    return (
+      <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-500">
+        Menghubungkan ke Pos Pengamatan Gunung Api ({volcanoCode})…
+      </div>
+    );
+  }
+
+  if (validVisuals.length === 0 && validHelicorders.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="mb-3 space-y-3">
+      {validVisuals.length > 0 ? (
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+          <div className="flex items-center justify-between border-b border-slate-200/80 bg-white px-3 py-2">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+              <Camera className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
+              CCTV / Visual Pos Pengamatan ({volcanoCode})
+            </span>
+            <span className="text-[10px] font-medium text-slate-500">MAGMA Indonesia, PVMBG</span>
+          </div>
+          <div className="space-y-2.5 p-2.5">
+            {validVisuals.slice(0, 2).map((item) => (
+              <figure key={item.id} className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                <div className="relative aspect-[16/9] w-full bg-slate-900">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={item.imageUrl}
+                    alt={`${item.station} — ${volcanoTitle}`}
+                    loading="lazy"
+                    onError={() => markBroken(item.imageUrl)}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+                <figcaption className="px-2.5 py-2 text-[11px] leading-snug text-slate-600">
+                  <span className="font-semibold text-slate-800">{item.station}</span> ·{' '}
+                  <span>
+                    {new Date(item.capturedAt).toLocaleString('id-ID', {
+                      dateStyle: 'short',
+                      timeStyle: 'short',
+                      timeZone: 'Asia/Jakarta',
+                    })}{' '}
+                    WIB
+                  </span>
+                  {item.caption ? <p className="mt-0.5 text-slate-500">{item.caption}</p> : null}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {validHelicorders.length > 0 ? (
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+          <div className="flex items-center justify-between border-b border-slate-200/80 bg-white px-3 py-2">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+              <Activity className="h-3.5 w-3.5 text-orange-600" aria-hidden="true" />
+              Seismogram Helicorder Live ({volcanoCode})
+            </span>
+            <span className="text-[10px] font-medium text-slate-500">MAGMA Indonesia, PVMBG</span>
+          </div>
+          <div className="space-y-2.5 p-2.5">
+            {validHelicorders.slice(0, 2).map((item) => (
+              <figure key={item.id} className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                <div className="relative aspect-[16/9] w-full bg-white">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={item.imageUrl}
+                    alt={`Helicorder ${item.station} — ${volcanoTitle}`}
+                    loading="lazy"
+                    onError={() => markBroken(item.imageUrl)}
+                    className="h-full w-full object-contain"
+                  />
+                </div>
+                <figcaption className="border-t border-slate-100 px-2.5 py-1.5 text-[11px] text-slate-600">
+                  <span className="font-semibold text-slate-800">{item.station}</span> ·{' '}
+                  <span>
+                    {new Date(item.capturedAt).toLocaleString('id-ID', {
+                      dateStyle: 'short',
+                      timeStyle: 'short',
+                      timeZone: 'Asia/Jakarta',
+                    })}{' '}
+                    WIB
+                  </span>
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 function ObservationVisualCard({
   title,
@@ -656,6 +807,48 @@ export function FloatingCard({
     return EDUCATION_ARTICLES.find((item) => item.category === category) ?? EDUCATION_ARTICLES[0];
   }, [activeHazard]);
 
+  /* ----- Audit Kerawanan Lahan 4 Matra (PVMBG my-location) ----- */
+  const [locationAudit, setLocationAudit] = useState<GeohazardLocationAudit | null>(null);
+  const [isAuditingLocation, setIsAuditingLocation] = useState(false);
+
+  const auditQueryKey = userCoords
+    ? `${userCoords[1].toFixed(3)},${userCoords[0].toFixed(3)}`
+    : null;
+
+  useEffect(() => {
+    if (!auditQueryKey) {
+      setLocationAudit(null);
+      setIsAuditingLocation(false);
+      return;
+    }
+
+    const [latStr, lngStr] = auditQueryKey.split(',');
+    const controller = new AbortController();
+    setIsAuditingLocation(true);
+
+    fetch(`/api/magma/my-location?lat=${encodeURIComponent(latStr)}&lng=${encodeURIComponent(lngStr)}`, {
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return (await res.json()) as GeohazardLocationAudit;
+      })
+      .then((data) => {
+        setLocationAudit(data);
+      })
+      .catch((error) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+        setLocationAudit(null);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsAuditingLocation(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [auditQueryKey]);
+
   /* ----- Watchlist (localStorage) ----- */
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
   const [isWatchlistHydrated, setIsWatchlistHydrated] = useState(false);
@@ -1008,6 +1201,97 @@ export function FloatingCard({
           </section>
         )}
 
+        {/* Audit Kerawanan Lahan 4 Matra Resmi PVMBG (my-location) */}
+        {userCoords && (isAuditingLocation || locationAudit) ? (
+          <section
+            aria-label="Audit kerawanan geologi titik lokasi"
+            className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="h-4 w-4 shrink-0 text-sky-700" aria-hidden="true" />
+                <div>
+                  <h3 className="text-xs font-bold text-slate-900">
+                    Audit Kerawanan Geologi Titik Anda
+                  </h3>
+                  {locationAudit && (locationAudit.kabKota || locationAudit.provinsi) ? (
+                    <p className="text-[11px] text-slate-500">
+                      {[locationAudit.kabKota, locationAudit.provinsi].filter(Boolean).join(', ')}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+              <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-inset ring-slate-200">
+                PVMBG
+              </span>
+            </div>
+
+            {isAuditingLocation && !locationAudit ? (
+              <p className="mt-2 text-xs text-slate-500">
+                Memeriksa zonasi gunung api, gerakan tanah, gempa, dan tsunami…
+              </p>
+            ) : locationAudit ? (
+              <dl className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
+                <div className="rounded-lg border border-slate-200/80 bg-white p-2">
+                  <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                    Gunung Api
+                  </dt>
+                  <dd className="mt-0.5 font-semibold text-slate-800">
+                    {locationAudit.volcano ? locationAudit.volcano.name : 'Di luar KRB'}
+                  </dd>
+                  {locationAudit.volcano ? (
+                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500">
+                      {locationAudit.volcano.remark}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="rounded-lg border border-slate-200/80 bg-white p-2">
+                  <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                    Gerakan Tanah
+                  </dt>
+                  <dd className="mt-0.5 font-semibold text-slate-800">
+                    {locationAudit.groundMovement ? locationAudit.groundMovement.level : 'Rendah / Aman'}
+                  </dd>
+                  {locationAudit.groundMovement ? (
+                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500">
+                      {locationAudit.groundMovement.description}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="rounded-lg border border-slate-200/80 bg-white p-2">
+                  <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                    Gempabumi
+                  </dt>
+                  <dd className="mt-0.5 font-semibold text-slate-800">
+                    {locationAudit.earthquake ? locationAudit.earthquake.zoneClass : 'Terpantau'}
+                  </dd>
+                  {locationAudit.earthquake ? (
+                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500">
+                      {locationAudit.earthquake.intensityDescription}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="rounded-lg border border-slate-200/80 bg-white p-2">
+                  <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                    Tsunami
+                  </dt>
+                  <dd className="mt-0.5 font-semibold text-slate-800">
+                    {locationAudit.tsunami ? locationAudit.tsunami.zoneClass : 'Di luar KRB'}
+                  </dd>
+                  {locationAudit.tsunami ? (
+                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500">
+                      {locationAudit.tsunami.description}
+                    </p>
+                  ) : null}
+                </div>
+              </dl>
+            ) : null}
+          </section>
+        ) : null}
+
         {/* Ringkasan status nasional & pencarian cepat */}
         {ranked.length > 0 ? (
           <section aria-label="Pantauan status dan pencarian bencana" className="space-y-2.5">
@@ -1193,6 +1477,23 @@ export function FloatingCard({
           ) : (
             <section>
               <h3 className="mb-2 text-sm font-semibold text-slate-900">Parameter teknis</h3>
+              {activeHazard.category === 'GUNUNG_API'
+                ? (() => {
+                    const rawCode = String(
+                      activeHazard.technicalDetail['Kode Gunung Api'] ??
+                        activeHazard.id.replace(/^magma-volcano-/i, ''),
+                    )
+                      .trim()
+                      .toUpperCase();
+                    return /^[A-Z0-9]{2,6}$/.test(rawCode) ? (
+                      <VolcanoLivePanel
+                        key={`live-${rawCode}`}
+                        volcanoCode={rawCode}
+                        volcanoTitle={activeHazard.title}
+                      />
+                    ) : null;
+                  })()
+                : null}
               <ObservationVisualCard
                 key={activeHazard.id}
                 title={activeHazard.title}
@@ -1365,9 +1666,14 @@ export function FloatingCard({
         {isSimulationActive ? (
           <section className="rounded-xl border border-violet-200 bg-violet-50 p-3.5">
             <div className="flex items-center justify-between gap-2">
-              <label htmlFor={sliderId} className="text-sm font-semibold text-violet-900">
-                Simulasi: perluas radius bahaya
-              </label>
+              <div>
+                <label htmlFor={sliderId} className="block text-sm font-semibold text-violet-900">
+                  Simulasi: perluas radius bahaya
+                </label>
+                <span className="text-[11px] font-medium text-violet-700">
+                  Mode simulasi interaktif — bukan status resmi PVMBG
+                </span>
+              </div>
               <output htmlFor={sliderId} className="text-lg font-bold tabular-nums text-violet-700">
                 {radiusMultiplier.toFixed(1)}×
               </output>
@@ -1626,6 +1932,24 @@ export function FloatingCard({
             />
           </button>
         ) : null}
+        {/* Atribusi resmi & disclaimer (Ketentuan Teknis MAGMA API Hack 2026) */}
+        <footer className="rounded-xl border border-slate-200/80 bg-slate-50/90 px-3 py-2.5 text-[11px] leading-relaxed text-slate-600">
+          <p className="font-semibold text-slate-800">
+            Sumber data: MAGMA Indonesia, PVMBG (Badan Geologi, KESDM)
+          </p>
+          <p className="mt-0.5 text-slate-500">
+            {activeHazard
+              ? `Pembaruan data kejadian: ${new Date(activeHazard.updatedAt).toLocaleString('id-ID', {
+                  dateStyle: 'medium',
+                  timeStyle: 'short',
+                  timeZone: 'Asia/Jakarta',
+                })} WIB`
+              : 'Data disinkronkan secara berkala dari server MAGMA Indonesia, PVMBG.'}
+          </p>
+          <p className="mt-1 text-[10px] text-slate-500">
+            Aplikasi ini dikembangkan untuk kompetisi dan bukan merupakan kanal peringatan resmi PVMBG. Selalu ikuti arahan resmi PVMBG, BMKG, dan BPBD setempat.
+          </p>
+        </footer>
       </div>
     </aside>
     </>

@@ -124,6 +124,7 @@ export interface HazardsApiResponse {
   meta: {
     generatedAt: string;
     sources: {
+      MAGMA_API: SourceStatus;
       BMKG: SourceStatus;
       USGS: SourceStatus;
       MAGMA_MOCK: SourceStatus;

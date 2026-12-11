@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cacheLife } from 'next/cache';
 import type { Feature, Polygon } from 'geojson';
+import { fetchMagmaHazards } from '@/lib/magmaAdapter';
 import {
   SEVERITY_ORDER,
   type HazardSeverity,
@@ -534,26 +535,37 @@ async function getCachedHazardsPayload(): Promise<HazardsApiResponse> {
   cacheLife('minutes');
 
   const generatedAt = new Date().toISOString();
-  const [bmkgResult, usgsResult] = await Promise.allSettled([
+  const [magmaResult, bmkgResult, usgsResult] = await Promise.allSettled([
+    fetchMagmaHazards(),
     fetchBmkgHazards(),
     fetchUsgsHazards(),
   ]);
 
+  const magmaHazards = magmaResult.status === 'fulfilled' ? magmaResult.value : [];
   const bmkgHazards = bmkgResult.status === 'fulfilled' ? bmkgResult.value : [];
   const usgsHazards =
     usgsResult.status === 'fulfilled' ? dropDuplicatesOf(bmkgHazards, usgsResult.value) : [];
-  const mockHazards = buildMockHazards(generatedAt);
 
-  const hazards = sortHazards([...bmkgHazards, ...usgsHazards, ...mockHazards]);
+  // Pasal 8 Ketentuan Teknis: jangan mencampur data simulasi apabila data resmi MAGMA API aktif
+  const useMockFallback = magmaHazards.length === 0;
+  const mockHazards = useMockFallback ? buildMockHazards(generatedAt) : [];
+
+  const hazards = sortHazards([
+    ...magmaHazards,
+    ...bmkgHazards,
+    ...usgsHazards,
+    ...mockHazards,
+  ]);
 
   return {
     hazards,
     meta: {
       generatedAt,
       sources: {
+        MAGMA_API: toSourceStatus(magmaResult),
         BMKG: toSourceStatus(bmkgResult),
         USGS: toSourceStatus(usgsResult),
-        MAGMA_MOCK: { ok: true, count: mockHazards.length },
+        MAGMA_MOCK: { ok: useMockFallback, count: mockHazards.length },
       },
     },
   };

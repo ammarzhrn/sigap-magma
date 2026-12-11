@@ -9,6 +9,7 @@ import {
   Marker,
   TileLayer,
   Tooltip,
+  WMSTileLayer,
   useMap,
   useMapEvents,
 } from 'react-leaflet';
@@ -42,29 +43,30 @@ export function toLatLng([lng, lat]: LngLat): LatLngTuple {
 
 type BasemapId = 'street' | 'topo' | 'satellite';
 
-const ESRI_BASE = 'https://server.arcgisonline.com/ArcGIS/rest/services';
-
 const BASEMAPS: Record<
   BasemapId,
-  { id: BasemapId; label: string; url: string; attribution: string }
+  { id: BasemapId; label: string; url: string; attribution: string; maxNativeZoom: number }
 > = {
   street: {
     id: 'street',
     label: 'Jalan',
-    url: `${ESRI_BASE}/World_Street_Map/MapServer/tile/{z}/{y}/{x}`,
-    attribution: 'Tiles &copy; Esri',
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; OpenStreetMap contributors (ODbL)',
+    maxNativeZoom: 19,
   },
   topo: {
     id: 'topo',
     label: 'Topografi',
-    url: `${ESRI_BASE}/World_Topo_Map/MapServer/tile/{z}/{y}/{x}`,
-    attribution: 'Tiles &copy; Esri &mdash; USGS, NOAA',
+    url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; OpenStreetMap, SRTM | OpenTopoMap (CC-BY-SA)',
+    maxNativeZoom: 17,
   },
   satellite: {
     id: 'satellite',
-    label: 'Satelit',
-    url: `${ESRI_BASE}/World_Imagery/MapServer/tile/{z}/{y}/{x}`,
-    attribution: 'Tiles &copy; Esri &mdash; Maxar, Earthstar Geographics',
+    label: 'Citra',
+    url: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg',
+    attribution: 'Sentinel-2 cloudless by EOX (CC-BY 4.0)',
+    maxNativeZoom: 15,
   },
 };
 
@@ -78,6 +80,12 @@ const WATCH_FOCUS_ZOOM = 14;
 const MIN_FOCUS_ZOOM = 5;
 const MAX_HAZARD_FOCUS_ZOOM = 13;
 const SAFE_RING_WIDTH_KM = 3;
+const PVMBG_WMS_PARAMS = {
+  layers: 'stakeholder_pvmbg:Jabar_Zonasi',
+  format: 'image/png',
+  transparent: true,
+  version: '1.1.1',
+};
 const FLY_DURATION_SECONDS = 1.4;
 
 const SEVERITY_HEX: Record<HazardSeverity, string> = {
@@ -477,6 +485,8 @@ export interface MapViewProps {
 interface CustomMapControlsProps {
   activeBasemap: BasemapId;
   onSelectBasemap: (id: BasemapId) => void;
+  showPvmbgWms: boolean;
+  onTogglePvmbgWms: () => void;
   onRequestMyLocation?: () => void;
   isLocatingUser?: boolean;
 }
@@ -484,6 +494,8 @@ interface CustomMapControlsProps {
 function CustomMapControls({
   activeBasemap,
   onSelectBasemap,
+  showPvmbgWms,
+  onTogglePvmbgWms,
   onRequestMyLocation,
   isLocatingUser = false,
 }: CustomMapControlsProps) {
@@ -529,12 +541,31 @@ function CustomMapControls({
       ref={containerRef}
       className="pointer-events-none fixed right-3 bottom-6 z-[440] flex items-end gap-2 max-md:right-2.5 max-md:bottom-[calc(var(--sigap-card-offset,148px)+30px)] transition-[bottom] duration-200"
     >
-      {/* Basemap Switcher: sejajar bagian bawah tombol Zoom di sebelah kirinya (Formasi Google Maps) */}
-      <div
-        role="group"
-        aria-label="Pilih tampilan peta"
-        className="pointer-events-auto flex h-11 items-center gap-0.5 rounded-2xl border border-slate-200/90 bg-white/95 p-1 shadow-lg backdrop-blur-md"
-      >
+      {/* Kolom kiri: Toggle Zonasi PVMBG di atas Basemap Switcher */}
+      <div className="pointer-events-auto flex flex-col items-end gap-2">
+        <button
+          type="button"
+          onClick={onTogglePvmbgWms}
+          aria-pressed={showPvmbgWms}
+          title="Tampilkan atau sembunyikan layer zonasi geologi resmi PVMBG"
+          className={`flex h-9 items-center gap-1.5 rounded-2xl border px-3 text-xs font-semibold shadow-lg backdrop-blur-md transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+            showPvmbgWms
+              ? 'border-amber-500/80 bg-amber-500 text-slate-950'
+              : 'border-slate-200/90 bg-white/95 text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          <span
+            className={`h-2 w-2 rounded-full ${showPvmbgWms ? 'bg-slate-950' : 'bg-amber-500'}`}
+            aria-hidden="true"
+          />
+          <span>Zonasi PVMBG</span>
+        </button>
+
+        <div
+          role="group"
+          aria-label="Pilih tampilan peta"
+          className="flex h-11 items-center gap-0.5 rounded-2xl border border-slate-200/90 bg-white/95 p-1 shadow-lg backdrop-blur-md"
+        >
         <Layers className="ml-1.5 mr-1 h-3.5 w-3.5 shrink-0 text-slate-500 max-md:hidden" aria-hidden="true" />
         {(Object.keys(BASEMAPS) as BasemapId[]).map((id) => {
           const item = BASEMAPS[id];
@@ -555,6 +586,7 @@ function CustomMapControls({
             </button>
           );
         })}
+        </div>
       </div>
 
       {/* Kolom kanan: Tombol Lokasi Saya (GPS) tepat di atas Custom Zoom (+ / -) */}
@@ -624,6 +656,7 @@ export function MapView({
   onRequestMyLocation,
 }: MapViewProps) {
   const [activeBasemap, setActiveBasemap] = useState<BasemapId>('street');
+  const [showPvmbgWms, setShowPvmbgWms] = useState(false);
   const [snapshotTarget, setSnapshotTarget] = useState<{ coordinates: LngLat; radiusKm: number } | null>(null);
   const currentBasemap = BASEMAPS[activeBasemap];
 
@@ -698,11 +731,25 @@ export function MapView({
             key={currentBasemap.id}
             url={currentBasemap.url}
             attribution={currentBasemap.attribution}
+            maxNativeZoom={currentBasemap.maxNativeZoom}
+            maxZoom={20}
             crossOrigin="anonymous"
           />
+          {showPvmbgWms ? (
+            <WMSTileLayer
+              key="pvmbg-zonasi-wms"
+              url="/api/magma/wms"
+              params={PVMBG_WMS_PARAMS}
+              opacity={0.62}
+              zIndex={260}
+              attribution="Zonasi Geologi &copy; MAGMA Indonesia, PVMBG"
+            />
+          ) : null}
           <CustomMapControls
             activeBasemap={activeBasemap}
             onSelectBasemap={setActiveBasemap}
+            showPvmbgWms={showPvmbgWms}
+            onTogglePvmbgWms={() => setShowPvmbgWms((prev) => !prev)}
             onRequestMyLocation={onRequestMyLocation}
             isLocatingUser={isLocatingUser}
           />

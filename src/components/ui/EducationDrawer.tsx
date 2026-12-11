@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { BookOpen, Check, Clock, ShieldAlert, X } from 'lucide-react';
+import { BookOpen, Check, Clock, Megaphone, ShieldAlert, X } from 'lucide-react';
 import { EDUCATION_ARTICLES, type EducationArticle } from '@/data/education';
 import type { HazardCategory } from '@/types/hazard';
+import type { MagmaPressReleaseFeed, MagmaPressReleaseItem } from '@/types/magmaLive';
 import { CATEGORY_META, HAZARD_CATEGORIES } from './uiShared';
 
-type CategoryFilter = HazardCategory | 'SEMUA';
+type CategoryFilter = HazardCategory | 'SEMUA' | 'RILIS_PVMBG';
 
 export interface EducationDrawerProps {
   isOpen: boolean;
@@ -23,6 +24,8 @@ export function EducationDrawer({ isOpen, onClose, initialCategory = null }: Edu
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>(initialCategory ?? 'SEMUA');
   const [activeArticleId, setActiveArticleId] = useState<string | null>(null);
   const [checkedSteps, setCheckedSteps] = useState<ReadonlySet<string>>(new Set());
+  const [pressReleases, setPressReleases] = useState<MagmaPressReleaseItem[]>([]);
+  const [isLoadingPress, setIsLoadingPress] = useState(false);
 
   // Setel ulang filter setiap drawer dibuka atau kategori awal berubah (tanpa efek samping).
   const openKey = `${isOpen ? 'open' : 'closed'}:${initialCategory ?? ''}`;
@@ -58,10 +61,39 @@ export function EducationDrawer({ isOpen, onClose, initialCategory = null }: Edu
     };
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen || activeCategory !== 'RILIS_PVMBG') return;
+    const controller = new AbortController();
+    setIsLoadingPress(true);
+
+    fetch('/api/magma/press-release', { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return (await res.json()) as MagmaPressReleaseFeed;
+      })
+      .then((feed) => {
+        if (Array.isArray(feed.items)) {
+          setPressReleases(feed.items);
+        }
+      })
+      .catch((error) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsLoadingPress(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [isOpen, activeCategory]);
+
   const visibleArticles: EducationArticle[] =
     activeCategory === 'SEMUA'
       ? EDUCATION_ARTICLES
-      : EDUCATION_ARTICLES.filter((article) => article.category === activeCategory);
+      : activeCategory === 'RILIS_PVMBG'
+        ? []
+        : EDUCATION_ARTICLES.filter((article) => article.category === activeCategory);
 
   const article: EducationArticle | undefined =
     visibleArticles.find((item) => item.id === activeArticleId) ?? visibleArticles[0];
@@ -82,6 +114,7 @@ export function EducationDrawer({ isOpen, onClose, initialCategory = null }: Edu
 
   const tabs: ReadonlyArray<{ value: CategoryFilter; label: string; icon?: typeof BookOpen }> = [
     { value: 'SEMUA', label: 'Semua', icon: BookOpen },
+    { value: 'RILIS_PVMBG', label: 'Rilis PVMBG', icon: Megaphone },
     ...HAZARD_CATEGORIES.map((category) => ({
       value: category,
       label: CATEGORY_META[category].label,
@@ -161,9 +194,72 @@ export function EducationDrawer({ isOpen, onClose, initialCategory = null }: Edu
           })}
         </div>
 
-        {/* Isi artikel */}
+        {/* Isi artikel & Rilis Resmi PVMBG */}
         <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 [@media(display-mode:standalone)]:pb-[calc(env(safe-area-inset-bottom,0px)+1.25rem)]">
-          {article ? (
+          {activeCategory === 'RILIS_PVMBG' ? (
+            <section aria-label="Siaran pers dan klarifikasi resmi PVMBG" className="space-y-4">
+              <div className="rounded-xl border border-sky-200 bg-sky-50/80 p-3.5 text-xs leading-relaxed text-sky-950">
+                <p className="font-bold">Kanal Klarifikasi & Laporan Khusus Kebencanaan</p>
+                <p className="mt-1 text-sky-900/90">
+                  Gunakan rilis resmi ini untuk memverifikasi kebenaran informasi aktivitas gunung api,
+                  gempa bumi, tsunami, dan gerakan tanah sebelum menyebarkannya.
+                </p>
+              </div>
+
+              {isLoadingPress && pressReleases.length === 0 ? (
+                <p className="text-sm text-slate-500">Memuat siaran pers resmi PVMBG…</p>
+              ) : pressReleases.length > 0 ? (
+                <ul className="space-y-3">
+                  {pressReleases.map((item) => (
+                    <li
+                      key={item.id}
+                      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-semibold text-amber-900">
+                          {item.category}
+                        </span>
+                        <time className="text-slate-500">
+                          {new Date(item.publishedAt).toLocaleString('id-ID', {
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                            timeZone: 'Asia/Jakarta',
+                          })}{' '}
+                          WIB
+                        </time>
+                      </div>
+                      <h3 className="mt-2 text-base font-bold leading-snug text-slate-900">
+                        {item.title}
+                      </h3>
+                      <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-700">
+                        {item.summary}
+                      </p>
+                      {item.detailUrl ? (
+                        <a
+                          href={item.detailUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline"
+                        >
+                          Buka dokumen resmi PVMBG →
+                        </a>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+                  Belum ada rilis khusus terbaru yang tersinkronisasi saat ini. Pantau terus kanal
+                  resmi MAGMA Indonesia, PVMBG.
+                </div>
+              )}
+
+              <p className="rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">
+                Sumber informasi: MAGMA Indonesia, PVMBG. Aplikasi ini bukan merupakan kanal peringatan
+                resmi PVMBG.
+              </p>
+            </section>
+          ) : article ? (
             <article className="space-y-6">
               {visibleArticles.length > 1 ? (
                 <ul className="space-y-2" aria-label="Daftar artikel">

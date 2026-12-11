@@ -292,7 +292,12 @@ export default function HomePage() {
         setHazards(body.hazards);
         setLastUpdatedAt(body.meta.generatedAt);
         setIsLive(
-          window.navigator.onLine && (body.meta.sources.BMKG.ok || body.meta.sources.USGS.ok),
+          window.navigator.onLine &&
+            Boolean(
+              body.meta.sources.MAGMA_API?.ok ||
+                body.meta.sources.BMKG.ok ||
+                body.meta.sources.USGS.ok,
+            ),
         );
         saveHazardsSnapshot(body.hazards, body.meta.generatedAt);
         hasNotifiedFetchFailureRef.current = false;
