@@ -1361,27 +1361,37 @@ export function FloatingCard({
           </div>
 
           {/* Subjek Utama Kartu: Bencana Terpilih atau Bencana Terdekat */}
-          <div className="mt-2.5 flex items-start justify-between gap-2.5">
-            <div className="flex min-w-0 items-start gap-2.5">
-              {activeHazard && activeTheme ? (
-                <span
-                  className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${activeTheme.panel}`}
-                >
-                  <ActiveIcon className={`h-5 w-5 ${activeTheme.text}`} aria-hidden="true" />
-                </span>
-              ) : null}
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+          <div className="mt-2.5 flex items-start gap-2.5">
+            {activeHazard && activeTheme ? (
+              <span
+                className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${activeTheme.panel}`}
+              >
+                <ActiveIcon className={`h-5 w-5 ${activeTheme.text}`} aria-hidden="true" />
+              </span>
+            ) : null}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <p className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                   {activeHazard
                     ? `${isSelectionExplicit ? 'Bencana Terpilih' : 'Bencana Terdekat'} · ${CATEGORY_META[activeHazard.category].label}`
                     : 'Pemantauan Nasional'}
                 </p>
-                <h2 className={`text-lg font-extrabold leading-tight text-slate-900 ${isExpanded ? 'whitespace-normal break-words leading-snug' : 'truncate md:whitespace-normal md:break-words md:leading-snug'}`}>
-                  {headerTitle}
-                </h2>
+                {activeHazard ? (
+                  <div className="shrink-0">
+                    <SeverityBadge severity={activeHazard.severity} />
+                  </div>
+                ) : null}
               </div>
+              <h2
+                className={`mt-1 w-full text-lg font-extrabold text-slate-900 ${
+                  isExpanded
+                    ? 'whitespace-normal break-words leading-snug'
+                    : 'truncate leading-tight md:whitespace-normal md:break-words md:leading-snug'
+                }`}
+              >
+                {headerTitle}
+              </h2>
             </div>
-            {activeHazard ? <SeverityBadge severity={activeHazard.severity} /> : null}
           </div>
 
           {/* Information Scent 1 Baris (Terlihat jelas bahkan saat kartu Mobile tertutup) */}
