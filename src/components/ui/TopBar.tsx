@@ -73,7 +73,7 @@ export function TopBar({
   return (
     <header className="sigap-topbar p-2 sm:p-4">
       <div className="mx-auto flex max-w-[1600px] items-start justify-between gap-2">
-        {/* Pill status lokasi - hidden di mobile browser & PWA (< 768px atau standalone), tampil di desktop saja */}
+        {/* Pill status lokasi - tampil di desktop saja */}
         <div
           role="status"
           aria-live="polite"
@@ -109,6 +109,11 @@ export function TopBar({
           >
             {theme ? theme.label : 'Belum aktif'}
           </span>
+          {isSimulationActive ? (
+            <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-violet-800 ring-1 ring-inset ring-violet-500/30">
+              Simulasi
+            </span>
+          ) : null}
         </div>
 
         {/* Kolom kiri di mobile (Switch Mode Warga / Teknis + Preview kecil relatif di bawahnya), sisi kanan di desktop */}
@@ -139,11 +144,11 @@ export function TopBar({
                     role="radio"
                     aria-checked={isActive}
                     onClick={() => onViewModeChange(value)}
-                    className={`relative z-10 flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                    className={`relative z-10 flex min-h-[38px] items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 sm:text-sm ${
                       isActive ? 'text-slate-900' : 'text-slate-500 hover:text-slate-700'
                     }`}
                   >
-                    <Icon className="h-4 w-4" aria-hidden="true" />
+                    <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
                     {label}
                   </button>
                 );
@@ -161,8 +166,17 @@ export function TopBar({
                   : 'border-slate-200/80 bg-white/90 text-slate-700 hover:bg-white'
               }`}
             >
-              <FlaskConical className="h-4 w-4" aria-hidden="true" />
-              Simulasi
+              {isSimulationActive ? (
+                <>
+                  <X className="h-4 w-4" aria-hidden="true" />
+                  Selesai Simulasi
+                </>
+              ) : (
+                <>
+                  <FlaskConical className="h-4 w-4" aria-hidden="true" />
+                  Simulasi
+                </>
+              )}
             </button>
 
             <button
@@ -179,75 +193,74 @@ export function TopBar({
           {mobileVisualPreview}
         </div>
 
-        {/* Pojok kanan atas Mobile: Dropdown ikon 3 garis horizontal untuk Simulasi & Edukasi */}
+        {/* Pojok kanan atas Mobile: Tombol keluar simulasi langsung saat aktif, atau Menu 3 garis saat normal */}
         <div ref={mobileMenuRef} className="pointer-events-auto relative ml-auto flex items-center gap-1.5 md:hidden">
-          <PWAInstallPrompt />
-          <button
-            type="button"
-            aria-expanded={isMobileMenuOpen}
-            aria-haspopup="menu"
-            aria-label="Menu Simulasi dan Edukasi"
-            onClick={() => setIsMobileMenuOpen((prev) => !prev)}
-            className="relative flex h-10 w-10 items-center justify-center rounded-full border border-slate-200/80 bg-white/95 text-slate-800 shadow-lg backdrop-blur-md transition hover:bg-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
-          >
-            {isMobileMenuOpen ? (
-              <X className="h-5 w-5" aria-hidden="true" />
-            ) : (
-              <Menu className="h-5 w-5" aria-hidden="true" />
-            )}
-            {isSimulationActive && !isMobileMenuOpen ? (
-              <span
-                aria-hidden="true"
-                className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-violet-600 ring-2 ring-white"
-              />
-            ) : null}
-          </button>
-
-          {isMobileMenuOpen ? (
-            <div
-              role="menu"
-              aria-label="Menu fitur tambahan"
-              className="absolute right-0 top-12 z-[600] w-48 overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-2xl backdrop-blur-xl"
+          {isSimulationActive ? (
+            <button
+              type="button"
+              onClick={onToggleSimulation}
+              aria-label="Keluar dari mode simulasi"
+              className="flex h-10 items-center gap-1.5 rounded-full border border-violet-500 bg-violet-600 px-3.5 text-xs font-bold text-white shadow-lg backdrop-blur-md transition hover:bg-violet-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
             >
+              <X className="h-4 w-4" aria-hidden="true" />
+              Selesai
+            </button>
+          ) : (
+            <>
+              <PWAInstallPrompt />
               <button
                 type="button"
-                role="menuitem"
-                aria-pressed={isSimulationActive}
-                onClick={() => {
-                  onToggleSimulation();
-                  setIsMobileMenuOpen(false);
-                }}
-                className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors ${
-                  isSimulationActive
-                    ? 'bg-violet-600 text-white'
-                    : 'text-slate-700 hover:bg-slate-100'
-                }`}
+                aria-expanded={isMobileMenuOpen}
+                aria-haspopup="menu"
+                aria-label="Menu Simulasi dan Edukasi"
+                onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+                className="relative flex h-10 w-10 items-center justify-center rounded-full border border-slate-200/80 bg-white/95 text-slate-800 shadow-lg backdrop-blur-md transition hover:bg-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
               >
-                <span className="flex items-center gap-2">
-                  <FlaskConical className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  Simulasi
-                </span>
-                {isSimulationActive ? (
-                  <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] font-bold">
-                    Aktif
-                  </span>
-                ) : null}
+                {isMobileMenuOpen ? (
+                  <X className="h-5 w-5" aria-hidden="true" />
+                ) : (
+                  <Menu className="h-5 w-5" aria-hidden="true" />
+                )}
               </button>
 
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  onOpenEducation();
-                  setIsMobileMenuOpen(false);
-                }}
-                className="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100"
-              >
-                <BookOpen className="h-4 w-4 shrink-0 text-slate-600" aria-hidden="true" />
-                Edukasi
-              </button>
-            </div>
-          ) : null}
+              {isMobileMenuOpen ? (
+                <div
+                  role="menu"
+                  aria-label="Menu fitur tambahan"
+                  className="absolute right-0 top-12 z-[600] w-48 overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-2xl backdrop-blur-xl"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    aria-pressed={isSimulationActive}
+                    onClick={() => {
+                      onToggleSimulation();
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100"
+                  >
+                    <span className="flex items-center gap-2">
+                      <FlaskConical className="h-4 w-4 shrink-0 text-violet-600" aria-hidden="true" />
+                      Simulasi
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      onOpenEducation();
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100"
+                  >
+                    <BookOpen className="h-4 w-4 shrink-0 text-slate-600" aria-hidden="true" />
+                    Edukasi
+                  </button>
+                </div>
+              ) : null}
+            </>
+          )}
         </div>
       </div>
     </header>

@@ -531,7 +531,7 @@ export default function HomePage() {
             slides={activeVisualSlides}
             onOpenSlide={(idx) => setLightboxSlideIndex(idx)}
             onImageError={markBrokenUrl}
-            hidden={isPickingLocation || isEducationOpen || isPermissionModalOpen || isCardExpanded}
+            hidden={isPickingLocation || isEducationOpen || isPermissionModalOpen || isCardExpanded || isSimulationActive}
           />
         }
       />
@@ -543,6 +543,10 @@ export default function HomePage() {
         pickedCoords={pickedCoords}
         onStartPickLocation={() => {
           setIsPickingLocation(true);
+        }}
+        onSetPickedCoords={(coords) => {
+          setPickedCoords(coords);
+          setIsPickingLocation(false);
         }}
         onClearPickedLocation={() => {
           setPickedCoords(null);
@@ -582,7 +586,7 @@ export default function HomePage() {
         slides={activeVisualSlides}
         onOpenSlide={(idx) => setLightboxSlideIndex(idx)}
         onImageError={markBrokenUrl}
-        hidden={isPickingLocation || isEducationOpen || isPermissionModalOpen}
+        hidden={isPickingLocation || isEducationOpen || isPermissionModalOpen || isSimulationActive}
       />
 
       <VisualLightboxModal
