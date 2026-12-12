@@ -1316,13 +1316,9 @@ export function FloatingCard({
       >
         {/* ---------- Header: Status Context Strip + Subjek Bencana Utama ---------- */}
         <header
-            className={`shrink-0 border-b px-4 pt-2.5 transition-[border-color,padding,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-              isExpanded
-                ? isHeaderScrolled
-                  ? 'border-slate-200/85 bg-white/95 pb-2.5'
-                  : 'border-transparent pb-1.5'
-                : 'border-slate-100 pb-3'
-            } ${isHeaderScrolled ? 'md:border-slate-200/85 md:pb-2.5' : 'md:border-transparent md:pb-0'}`}
+            className={`shrink-0 border-b border-slate-100 px-4 pt-2.5 md:hidden ${
+              isExpanded ? 'pb-2' : 'pb-3'
+            }`}
           >
             <button
             type="button"
@@ -1341,40 +1337,6 @@ export function FloatingCard({
               {isExpanded ? 'Ciutkan detail' : 'Lihat detail & cek lokasi'}
             </span>
           </button>
-
-            {/* Sticky Mini-Header: transisi smooth ala iOS Large Title Collapse */}
-            <div
-              aria-hidden={!isHeaderScrolled}
-              className={`transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-                isExpanded ? 'grid' : 'hidden md:grid'
-              } ${
-                isHeaderScrolled
-                  ? 'grid-rows-[1fr] opacity-100'
-                  : 'pointer-events-none grid-rows-[0fr] opacity-0'
-              }`}
-            >
-              <div className="overflow-hidden">
-                <div
-                  className={`flex items-center justify-between gap-2 pt-1.5 pb-0.5 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-                    isHeaderScrolled ? 'translate-y-0' : 'translate-y-2'
-                  }`}
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    {activeHazard && activeTheme ? (
-                      <span
-                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border ${activeTheme.panel}`}
-                      >
-                        <ActiveIcon className={`h-3.5 w-3.5 ${activeTheme.text}`} aria-hidden="true" />
-                      </span>
-                    ) : null}
-                    <p className="min-w-0 truncate text-xs font-bold text-slate-900">
-                      {headerTitle}
-                    </p>
-                  </div>
-                  {activeHazard ? <SeverityBadge severity={activeHazard.severity} /> : null}
-                </div>
-              </div>
-            </div>
 
             {/* Ringkasan Header saat kartu HP tertutup (!isExpanded) */}
             {!isExpanded ? (
@@ -1469,11 +1431,41 @@ export function FloatingCard({
           </header>
 
         {/* ---------- Body (scrollable) ---------- */}
-        <div
+        <div className="relative min-h-0 flex-1 flex flex-col">
+            {/* Sticky Mini-Header Overlay: zero layout shift (tidak menggeser tinggi scroll area) */}
+            <button
+              type="button"
+              onClick={() => cardBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+              aria-hidden={!isHeaderScrolled}
+              tabIndex={isHeaderScrolled ? 0 : -1}
+              className={`absolute inset-x-0 top-0 z-20 items-center justify-between gap-2 border-b border-slate-200/85 bg-white/95 px-4 py-2 text-left shadow-[0_4px_16px_-6px_rgba(15,23,42,0.12)] backdrop-blur-md transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                isExpanded ? 'flex' : 'hidden md:flex'
+              } ${
+                isHeaderScrolled
+                  ? 'pointer-events-auto translate-y-0 opacity-100'
+                  : 'pointer-events-none -translate-y-1.5 opacity-0'
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                {activeHazard && activeTheme ? (
+                  <span
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border ${activeTheme.panel}`}
+                  >
+                    <ActiveIcon className={`h-3.5 w-3.5 ${activeTheme.text}`} aria-hidden="true" />
+                  </span>
+                ) : null}
+                <span className="min-w-0 truncate text-xs font-bold text-slate-900">
+                  {headerTitle}
+                </span>
+              </span>
+              {activeHazard ? <SeverityBadge severity={activeHazard.severity} /> : null}
+            </button>
+
+          <div
             onScroll={handleBodyScroll}
           ref={cardBodyRef}
           id={bodyId}
-          className={`${isExpanded ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 md:flex`}
+          className={`${isExpanded ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col gap-4 overflow-y-auto [overflow-anchor:none] overscroll-contain p-4 md:flex`}
         >
             {/* Hero Header Lengkap (Ikut ter-scroll agar ruang baca maksimal) */}
             <div ref={heroHeaderRef} className="border-b border-slate-100 pb-3.5">
@@ -2298,6 +2290,7 @@ export function FloatingCard({
             </p>
           </footer>
         </div>
+          </div>
       </aside>
     </>
   );
