@@ -1316,8 +1316,8 @@ export function FloatingCard({
       >
         {/* ---------- Header: Status Context Strip + Subjek Bencana Utama ---------- */}
         <header
-            className={`shrink-0 border-b border-slate-100 px-4 pt-2.5 md:hidden ${
-              isExpanded ? 'pb-2' : 'pb-3'
+            className={`shrink-0 bg-white px-4 pt-2.5 md:hidden ${
+              isExpanded ? 'pb-1.5' : 'border-b border-slate-100 pb-3'
             }`}
           >
             <button
@@ -1432,18 +1432,18 @@ export function FloatingCard({
 
         {/* ---------- Body (scrollable) ---------- */}
         <div className="relative min-h-0 flex-1 flex flex-col">
-            {/* Sticky Mini-Header Overlay: zero layout shift (tidak menggeser tinggi scroll area) */}
+            {/* Sticky Mini-Header Overlay: flush tanpa celah, rounded presisi, & smooth fade-slide iOS */}
             <button
               type="button"
               onClick={() => cardBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
               aria-hidden={!isHeaderScrolled}
               tabIndex={isHeaderScrolled ? 0 : -1}
-              className={`absolute inset-x-0 top-0 z-20 items-center justify-between gap-2 border-b border-slate-200/85 bg-white/95 px-4 py-2 text-left shadow-[0_4px_16px_-6px_rgba(15,23,42,0.12)] backdrop-blur-md transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+              className={`absolute inset-x-0 top-0 z-20 items-center justify-between gap-2 rounded-t-2xl border-b bg-white px-4 py-2.5 text-left transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-[opacity,translate] motion-reduce:transition-none md:rounded-t-3xl ${
                 isExpanded ? 'flex' : 'hidden md:flex'
               } ${
                 isHeaderScrolled
-                  ? 'pointer-events-auto translate-y-0 opacity-100'
-                  : 'pointer-events-none -translate-y-1.5 opacity-0'
+                  ? 'pointer-events-auto translate-y-0 border-slate-200/85 opacity-100 shadow-[0_6px_16px_-8px_rgba(15,23,42,0.12)]'
+                  : 'pointer-events-none -translate-y-2 border-transparent opacity-0 shadow-none'
               }`}
             >
               <span className="flex min-w-0 items-center gap-2">
