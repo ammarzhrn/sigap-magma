@@ -1312,12 +1312,12 @@ export function FloatingCard({
         aria-label="Ringkasan kebencanaan dan keamanan lokasi"
         className={`${
           (isSimulationActive || isMobilePickDockActive) ? 'hidden md:flex' : 'flex'
-        } fixed inset-x-2 bottom-2 z-[450] max-h-[74dvh] flex-col rounded-2xl border border-slate-200/80 bg-white/95 shadow-2xl backdrop-blur-xl [@media(display-mode:standalone)]:bottom-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)-0.65rem))] md:inset-x-auto md:bottom-4 md:left-4 md:top-24 md:max-h-none md:w-[404px]`}
+        } fixed inset-x-2 bottom-2 z-[450] max-h-[74dvh] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-2xl backdrop-blur-xl [@media(display-mode:standalone)]:bottom-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)-0.65rem))] md:inset-x-auto md:bottom-4 md:left-4 md:top-24 md:max-h-none md:w-[404px]`}
       >
         {/* ---------- Header: Status Context Strip + Subjek Bencana Utama ---------- */}
         <header
-            className={`shrink-0 bg-white px-4 pt-2.5 md:hidden ${
-              isExpanded ? 'pb-1.5' : 'border-b border-slate-100 pb-3'
+            className={`shrink-0 px-4 pt-2 md:hidden ${
+              isExpanded ? 'pb-1' : 'border-b border-slate-100 pb-3'
             }`}
           >
             <button
@@ -1325,7 +1325,7 @@ export function FloatingCard({
             onClick={() => setIsExpanded((value) => !value)}
             aria-expanded={isExpanded}
             aria-controls={bodyId}
-            className="mx-auto mb-1.5 flex min-h-[40px] w-full flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 md:hidden"
+            className="mx-auto flex min-h-[38px] w-full flex-col items-center justify-center gap-0.5 rounded-lg py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 md:hidden"
           >
             <span className="h-1.5 w-10 rounded-full bg-slate-300" aria-hidden="true" />
             <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-500">
@@ -1432,33 +1432,39 @@ export function FloatingCard({
 
         {/* ---------- Body (scrollable) ---------- */}
         <div className="relative min-h-0 flex-1 flex flex-col">
-            {/* Sticky Mini-Header Overlay: flush tanpa celah, rounded presisi, & smooth fade-slide iOS */}
+            {/* Sticky Mini-Header Overlay: transparan frosted glass, 0px gap, & smooth fade-in/out */}
             <button
               type="button"
               onClick={() => cardBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
               aria-hidden={!isHeaderScrolled}
               tabIndex={isHeaderScrolled ? 0 : -1}
-              className={`absolute inset-x-0 top-0 z-20 items-center justify-between gap-2 rounded-t-2xl border-b bg-white px-4 py-2.5 text-left transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-[opacity,translate] motion-reduce:transition-none md:rounded-t-3xl ${
+              className={`absolute inset-x-0 -top-px z-20 items-center justify-between gap-2 border-b border-slate-200/80 bg-white/85 px-4 py-2.5 text-left shadow-[0_6px_16px_-8px_rgba(15,23,42,0.12)] backdrop-blur-md transition-opacity duration-300 ease-out motion-reduce:transition-none ${
                 isExpanded ? 'flex' : 'hidden md:flex'
               } ${
                 isHeaderScrolled
-                  ? 'pointer-events-auto translate-y-0 border-slate-200/85 opacity-100 shadow-[0_6px_16px_-8px_rgba(15,23,42,0.12)]'
-                  : 'pointer-events-none -translate-y-2 border-transparent opacity-0 shadow-none'
+                  ? 'pointer-events-auto opacity-100'
+                  : 'pointer-events-none opacity-0'
               }`}
             >
-              <span className="flex min-w-0 items-center gap-2">
-                {activeHazard && activeTheme ? (
-                  <span
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border ${activeTheme.panel}`}
-                  >
-                    <ActiveIcon className={`h-3.5 w-3.5 ${activeTheme.text}`} aria-hidden="true" />
+              <span
+                className={`flex min-w-0 flex-1 items-center justify-between gap-2 transition-transform duration-300 ease-out motion-reduce:transition-none ${
+                  isHeaderScrolled ? 'translate-y-0' : 'translate-y-1.5'
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  {activeHazard && activeTheme ? (
+                    <span
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border ${activeTheme.panel}`}
+                    >
+                      <ActiveIcon className={`h-3.5 w-3.5 ${activeTheme.text}`} aria-hidden="true" />
+                    </span>
+                  ) : null}
+                  <span className="min-w-0 truncate text-xs font-bold text-slate-900">
+                    {headerTitle}
                   </span>
-                ) : null}
-                <span className="min-w-0 truncate text-xs font-bold text-slate-900">
-                  {headerTitle}
                 </span>
+                {activeHazard ? <SeverityBadge severity={activeHazard.severity} /> : null}
               </span>
-              {activeHazard ? <SeverityBadge severity={activeHazard.severity} /> : null}
             </button>
 
           <div
