@@ -320,3 +320,23 @@ body {
     padding: 7px 12px;
   }
 }
+
+/* sigap-mobile-keyboard-rules */
+@media screen and (max-width: 767px) {
+  input[type='text'],
+  input[type='search'],
+  input[type='number'],
+  input[type='email'],
+  input[type='tel'],
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  html[data-keyboard-open='true'] .leaflet-bottom,
+  html[data-keyboard-open='true'] [data-map-controls='true'],
+  html[data-keyboard-open='true'] .sigap-pick-banner {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+}

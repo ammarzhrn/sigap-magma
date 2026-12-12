@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Check, Info, ShieldAlert, type LucideIcon } from 'lucide-react';
+import { Check, Info, ShieldAlert, X, type LucideIcon } from 'lucide-react';
 import type { MapViewFocusRequest } from '@/components/map/MapView';
 import { EducationDrawer } from '@/components/ui/EducationDrawer';
 import { FloatingCard } from '@/components/ui/FloatingCard';
@@ -134,29 +134,49 @@ const TOAST_STYLES: Record<ToastTone, { icon: LucideIcon; iconWrap: string }> = 
   warning: { icon: ShieldAlert, iconWrap: 'bg-amber-100 text-amber-700' },
 };
 
-function Toast({ toast }: { toast: ToastState | null }) {
+function Toast({
+  toast,
+  onDismiss,
+  offsetForPickBanner = false,
+}: {
+  toast: ToastState | null;
+  onDismiss: () => void;
+  offsetForPickBanner?: boolean;
+}) {
   return (
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed left-1/2 top-[7.5rem] z-[1600] w-[calc(100%-1.5rem)] max-w-sm md:top-20"
+      className={`pointer-events-none fixed left-1/2 z-[1600] w-[calc(100%-1rem)] max-w-sm md:top-20 ${
+        offsetForPickBanner
+          ? 'max-md:top-[calc(var(--sigap-topbar-bottom,68px)+68px)]'
+          : 'max-md:top-[calc(var(--sigap-topbar-bottom,68px)+8px)]'
+      }`}
       style={{ transform: 'translateX(-50%)' }}
     >
-      {toast ? (
-        <ToastBubble key={toast.id} toast={toast} />
-      ) : null}
+      {toast ? <ToastBubble key={toast.id} toast={toast} onDismiss={onDismiss} /> : null}
     </div>
   );
 }
 
-function ToastBubble({ toast }: { toast: ToastState }) {
+function ToastBubble({ toast, onDismiss }: { toast: ToastState; onDismiss: () => void }) {
   const { icon: Icon, iconWrap } = TOAST_STYLES[toast.tone];
   return (
-    <div className="sigap-toast pointer-events-auto flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white/95 px-4 py-3 shadow-2xl backdrop-blur-xl">
+    <div className="sigap-toast pointer-events-auto flex items-center gap-2.5 rounded-2xl border border-slate-200/85 bg-white/95 py-2.5 pl-3.5 pr-2.5 shadow-2xl backdrop-blur-xl">
       <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${iconWrap}`}>
         <Icon className="h-4 w-4" aria-hidden="true" />
       </span>
-      <p className="text-sm font-medium text-slate-800">{toast.message}</p>
+      <p className="min-w-0 flex-1 text-xs font-medium leading-snug text-slate-800 sm:text-sm">
+        {toast.message}
+      </p>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label="Tutup notifikasi"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 active:scale-95"
+      >
+        <X className="h-4 w-4" aria-hidden="true" />
+      </button>
     </div>
   );
 }
@@ -198,6 +218,43 @@ export default function HomePage() {
   const showToast = useCallback((message: string, tone: ToastTone = 'success'): void => {
     toastIdRef.current += 1;
     setToast({ id: toastIdRef.current, message, tone });
+  }, []);
+
+  const dismissToast = useCallback((): void => setToast(null), []);
+
+  useEffect(() => {
+    const syncKeyboardState = () => {
+      const isMobile = window.matchMedia('(max-width: 767px)').matches;
+      if (!isMobile) {
+        document.documentElement.dataset.keyboardOpen = 'false';
+        document.documentElement.style.setProperty('--sigap-keyboard-offset', '0px');
+        return;
+      }
+      const vv = window.visualViewport;
+      const activeTag = document.activeElement?.tagName;
+      const isTextFocused = activeTag === 'INPUT' || activeTag === 'TEXTAREA';
+      const heightDiff = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+      const isOpen = heightDiff > 110 || isTextFocused;
+      document.documentElement.dataset.keyboardOpen = isOpen ? 'true' : 'false';
+      document.documentElement.style.setProperty(
+        '--sigap-keyboard-offset',
+        `${Math.round(heightDiff)}px`,
+      );
+    };
+
+    syncKeyboardState();
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', syncKeyboardState);
+    vv?.addEventListener('scroll', syncKeyboardState);
+    window.addEventListener('focusin', syncKeyboardState);
+    window.addEventListener('focusout', () => window.setTimeout(syncKeyboardState, 80));
+    window.addEventListener('resize', syncKeyboardState);
+    return () => {
+      vv?.removeEventListener('resize', syncKeyboardState);
+      vv?.removeEventListener('scroll', syncKeyboardState);
+      window.removeEventListener('focusin', syncKeyboardState);
+      window.removeEventListener('resize', syncKeyboardState);
+    };
   }, []);
 
   useEffect(() => {
@@ -597,7 +654,7 @@ export default function HomePage() {
         onImageError={markBrokenUrl}
       />
 
-      <Toast toast={toast} />
+      <Toast toast={toast} onDismiss={dismissToast} offsetForPickBanner={isPickingLocation} />
     </main>
   );
 }

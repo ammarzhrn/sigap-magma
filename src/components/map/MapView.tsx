@@ -709,7 +709,7 @@ export function MapView({
   return (
     <div className="relative h-full w-full">
       {isPickingLocation ? (
-        <div className="pointer-events-auto fixed top-20 max-md:top-[64px] left-1/2 z-[480] flex w-[92%] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-slate-700/80 bg-slate-900/95 px-4 py-2.5 text-xs font-medium text-white shadow-2xl backdrop-blur-md">
+        <div className="sigap-pick-banner pointer-events-auto fixed top-20 max-md:top-[calc(var(--sigap-topbar-bottom,68px)+8px)] left-1/2 z-[480] flex w-[calc(100%-1rem)] max-w-md -translate-x-1/2 transition-opacity duration-150 items-center justify-between gap-3 rounded-2xl border border-slate-700/80 bg-slate-900/95 px-4 py-2.5 text-xs font-medium text-white shadow-2xl backdrop-blur-md">
           <span className="leading-snug">
             {pickedCoords
               ? 'Pin terpasang. Klik titik lain untuk pindah atau simpan di kartu.'

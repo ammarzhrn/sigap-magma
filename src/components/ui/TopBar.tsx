@@ -50,7 +50,28 @@ export function TopBar({
   const theme = userStatus ? SEVERITY_THEME[userStatus] : null;
   const offlineTimeLabel = !isLive && lastUpdatedAt ? formatCompactTime(lastUpdatedAt) : null;
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const headerRef = useRef<HTMLElement>(null);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const syncTopBarBottom = () => {
+      const rect = el.getBoundingClientRect();
+      document.documentElement.style.setProperty(
+        '--sigap-topbar-bottom',
+        `${Math.max(56, Math.round(rect.bottom))}px`,
+      );
+    };
+    syncTopBarBottom();
+    const ro = new ResizeObserver(syncTopBarBottom);
+    ro.observe(el);
+    window.addEventListener('resize', syncTopBarBottom);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', syncTopBarBottom);
+    };
+  }, []);
 
   useEffect(() => {
     if (!isMobileMenuOpen) return;
@@ -71,7 +92,7 @@ export function TopBar({
   }, [isMobileMenuOpen]);
 
   return (
-    <header className="sigap-topbar p-2 sm:p-4">
+    <header ref={headerRef} className="sigap-topbar p-2 sm:p-4">
       <div className="mx-auto flex max-w-[1600px] flex-col">
         {/* Baris utama: sejajar vertikal (items-center) antara toggle kiri & tombol kanan */}
         <div className="flex w-full items-center justify-between gap-2">
@@ -144,7 +165,7 @@ export function TopBar({
                     role="radio"
                     aria-checked={isActive}
                     onClick={() => onViewModeChange(value)}
-                    className={`relative z-10 flex items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 sm:text-sm md:min-h-[38px] md:py-2 ${
+                    className={`relative z-10 flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold sm:px-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 sm:text-sm md:min-h-[38px] md:py-2 ${
                       isActive ? 'text-slate-900' : 'text-slate-500 hover:text-slate-700'
                     }`}
                   >

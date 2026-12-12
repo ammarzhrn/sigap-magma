@@ -1107,11 +1107,11 @@ export function FloatingCard({
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-violet-600 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-violet-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-normal text-white sm:px-2.5 sm:tracking-wider">
                 <FlaskConical className="h-3 w-3" aria-hidden="true" />
                 Simulasi Aktif
               </span>
-              <span className="text-[11px] font-medium text-slate-500">Bukan status resmi</span>
+              <span className="whitespace-nowrap text-[10px] font-medium text-slate-500 sm:text-[11px]">Bukan status resmi</span>
             </div>
             <div className="flex items-center gap-2">
               <output
@@ -1193,7 +1193,7 @@ export function FloatingCard({
         <section
           ref={pickDockRef}
           aria-label="Panel simpan titik pantau lokasi"
-          className="fixed inset-x-2 bottom-2 z-[460] rounded-2xl border border-sky-300/90 bg-white/95 p-3.5 shadow-2xl backdrop-blur-xl md:hidden"
+          style={{ bottom: "max(0.75rem, env(safe-area-inset-bottom), calc(var(--sigap-keyboard-offset, 0px) + 0.75rem))" }} className="fixed inset-x-2 z-[460] rounded-2xl border border-sky-300/90 bg-white/95 px-3.5 pt-3.5 pb-4 shadow-2xl backdrop-blur-xl transition-[bottom] duration-150 md:hidden"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
@@ -1259,11 +1259,11 @@ export function FloatingCard({
                       }}
                       placeholder="Ketik nama lokasi (mis. Rumah / Kampus)"
                       aria-label="Nama lokasi untuk disimpan ke pantauan"
-                      className="h-10 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/25"
+                      className="h-11 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 placeholder:text-xs placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/25 md:h-10 md:text-xs"
                     />
                     <button
                       type="submit"
-                      className="h-10 shrink-0 rounded-xl bg-sky-600 px-3.5 text-xs font-bold text-white shadow-sm hover:bg-sky-700 active:scale-95"
+                      className="h-11 shrink-0 whitespace-nowrap rounded-xl bg-sky-600 px-4 text-xs font-bold text-white shadow-sm hover:bg-sky-700 active:scale-95 md:h-10 md:px-3.5"
                     >
                       Simpan
                     </button>
@@ -1376,7 +1376,7 @@ export function FloatingCard({
                     ? `${isSelectionExplicit ? 'Bencana Terpilih' : 'Bencana Terdekat'} · ${CATEGORY_META[activeHazard.category].label}`
                     : 'Pemantauan Nasional'}
                 </p>
-                <h2 className="truncate text-lg font-extrabold leading-tight text-slate-900">
+                <h2 className={`text-lg font-extrabold leading-tight text-slate-900 ${isExpanded ? 'whitespace-normal break-words leading-snug' : 'truncate md:whitespace-normal md:break-words md:leading-snug'}`}>
                   {headerTitle}
                 </h2>
               </div>
