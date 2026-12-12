@@ -612,7 +612,7 @@ function SeverityBadge({ severity }: { severity: HazardSeverity }) {
   const theme = SEVERITY_THEME[severity];
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset ${theme.badge}`}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold leading-none ring-1 ring-inset ${theme.badge}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${theme.dot}`} aria-hidden="true" />
       {theme.label}
@@ -1371,19 +1371,16 @@ export function FloatingCard({
             ) : null}
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
-                <p className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                <p className="min-w-0 truncate text-[11px] font-semibold uppercase leading-none tracking-wide text-slate-500">
                   {activeHazard
                     ? `${isSelectionExplicit ? 'Bencana Terpilih' : 'Bencana Terdekat'} · ${CATEGORY_META[activeHazard.category].label}`
                     : 'Pemantauan Nasional'}
                 </p>
-                {activeHazard ? (
-                  <div className="shrink-0">
-                    <SeverityBadge severity={activeHazard.severity} />
-                  </div>
-                ) : null}
+                {activeHazard ? <SeverityBadge severity={activeHazard.severity} /> : null}
               </div>
+
               <h2
-                className={`mt-1 w-full text-lg font-extrabold text-slate-900 ${
+                className={`mt-2 w-full text-lg font-extrabold text-slate-900 ${
                   isExpanded
                     ? 'whitespace-normal break-words leading-snug'
                     : 'truncate leading-tight md:whitespace-normal md:break-words md:leading-snug'
@@ -1391,19 +1388,19 @@ export function FloatingCard({
               >
                 {headerTitle}
               </h2>
+
+              {/* Information Scent 1 Baris (Sejajar dalam container judul utama) */}
+              <p
+                className={`mt-1.5 text-xs font-medium leading-snug ${
+                  activeHazard && activeDistanceKm !== null && activeDistanceKm <= activeHazard.radiusKm
+                    ? 'text-red-700'
+                    : 'text-slate-600'
+                }`}
+              >
+                {headerScentText}
+              </p>
             </div>
           </div>
-
-          {/* Information Scent 1 Baris (Terlihat jelas bahkan saat kartu Mobile tertutup) */}
-          <p
-            className={`mt-1.5 text-xs font-medium leading-snug ${
-              activeHazard && activeDistanceKm !== null && activeDistanceKm <= activeHazard.radiusKm
-                ? 'text-red-700'
-                : 'text-slate-600'
-            }`}
-          >
-            {headerScentText}
-          </p>
         </header>
 
         {/* ---------- Body (scrollable) ---------- */}
