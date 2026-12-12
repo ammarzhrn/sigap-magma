@@ -76,7 +76,7 @@ const BASEMAPS: Record<
 
 const INITIAL_ZOOM = 9;
 const USER_FOCUS_ZOOM = 11;
-const WATCH_FOCUS_ZOOM = 14;
+const WATCH_FOCUS_ZOOM = 12;
 const MIN_FOCUS_ZOOM = 5;
 const MAX_HAZARD_FOCUS_ZOOM = 13;
 const SAFE_RING_WIDTH_KM = 3;
@@ -262,7 +262,19 @@ function flyToWithInsets(map: L.Map, target: L.LatLng, zoom: number): void {
   const dx = (insets.left - insets.right) / 2;
   const dy = (insets.top - insets.bottom) / 2;
   const shiftedCenter = map.unproject(map.project(target, zoom).subtract([dx, dy]), zoom);
-  map.flyTo(shiftedCenter, zoom, { duration: FLY_DURATION_SECONDS });
+  map.stop();
+  const distanceMeters = map.getCenter().distanceTo(shiftedCenter);
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (prefersReducedMotion || distanceMeters > 400_000) {
+    map.setView(shiftedCenter, zoom, { animate: false });
+    return;
+  }
+  map.flyTo(shiftedCenter, zoom, {
+    duration: Math.min(FLY_DURATION_SECONDS, 0.9),
+    easeLinearity: 0.35,
+  });
 }
 
 function flyToHazard(map: L.Map, hazard: UnifiedHazard): void {
@@ -338,19 +350,7 @@ function CameraController({
   });
 
   
-  useEffect(() => {
-    const handleMapClick = (e: L.LeafletMouseEvent) => {
-      if (isPickingRef.current && onPickRef.current) {
-        onPickRef.current([e.latlng.lng, e.latlng.lat]);
-      } else {
-        onSelectHazard(null);
-      }
-    };
-    map.on('click', handleMapClick);
-    return () => {
-      map.off('click', handleMapClick);
-    };
-  }, [map, onSelectHazard]);
+
 
   // Laporkan titik tengah awal.
   useEffect(() => {
@@ -709,7 +709,7 @@ export function MapView({
   return (
     <div className="relative h-full w-full">
       {isPickingLocation ? (
-        <div className="pointer-events-auto fixed top-20 max-md:top-40 left-1/2 z-[480] flex w-[92%] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-slate-700/80 bg-slate-900/95 px-4 py-2.5 text-xs font-medium text-white shadow-2xl backdrop-blur-md">
+        <div className="pointer-events-auto fixed top-20 max-md:top-[64px] left-1/2 z-[480] flex w-[92%] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-slate-700/80 bg-slate-900/95 px-4 py-2.5 text-xs font-medium text-white shadow-2xl backdrop-blur-md">
           <span className="leading-snug">
             {pickedCoords
               ? 'Pin terpasang. Klik titik lain untuk pindah atau simpan di kartu.'
@@ -729,6 +729,7 @@ export function MapView({
           center={toLatLng(initialCenter)}
           zoom={INITIAL_ZOOM}
           zoomControl={false}
+          preferCanvas
           className="h-full w-full"
         >
           <TileLayer

@@ -660,6 +660,7 @@ export interface FloatingCardProps {
 
 export function FloatingCard({
   userCoords,
+  mapCenter,
   hazards,
   viewMode,
   selectedHazardId,
@@ -688,6 +689,7 @@ export function FloatingCard({
 
   const cardRef = useRef<HTMLElement>(null);
   const simDockRef = useRef<HTMLElement>(null);
+  const pickDockRef = useRef<HTMLElement>(null);
   const cardBodyRef = useRef<HTMLDivElement>(null);
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -770,6 +772,13 @@ export function FloatingCard({
         return;
       }
 
+      if ((isPickingLocation || Boolean(pickedCoords)) && pickDockRef.current) {
+        const rect = pickDockRef.current.getBoundingClientRect();
+        const offset = Math.max(0, Math.round(window.innerHeight - rect.top));
+        root.style.setProperty('--sigap-card-offset', `${offset}px`);
+        return;
+      }
+
       if (!isExpanded && cardRef.current) {
         const rect = cardRef.current.getBoundingClientRect();
         if (rect.height > 0) {
@@ -788,6 +797,7 @@ export function FloatingCard({
     const observer = new ResizeObserver(sync);
     if (cardRef.current) observer.observe(cardRef.current);
     if (simDockRef.current) observer.observe(simDockRef.current);
+    if (pickDockRef.current) observer.observe(pickDockRef.current);
     window.addEventListener('resize', sync);
     mobileQuery.addEventListener('change', sync);
 
@@ -798,7 +808,7 @@ export function FloatingCard({
       mobileQuery.removeEventListener('change', sync);
       root.style.setProperty('--sigap-card-offset', '0px');
     };
-  }, [isExpanded, isSimulationActive]);
+  }, [isExpanded, isSimulationActive, isPickingLocation, pickedCoords]);
 
   const offlineTimeLabel = !isLive && lastUpdatedAt ? formatCompactTime(lastUpdatedAt) : null;
 
@@ -921,6 +931,12 @@ export function FloatingCard({
       isTemporary: false,
     };
   }, [activeContextKey, pickedCoords, watchlist, userCoords]);
+
+  const pickedRisk = useMemo<UserRiskAnalysis | null>(
+    () => (pickedCoords ? analyzeUserRisk(pickedCoords, effectiveHazards) : null),
+    [pickedCoords, effectiveHazards],
+  );
+  const isMobilePickDockActive = !isSimulationActive && (isPickingLocation || Boolean(pickedCoords));
 
   const activeAuditRisk = useMemo<UserRiskAnalysis | null>(
     () => (activeAuditTarget.coords ? analyzeUserRisk(activeAuditTarget.coords, effectiveHazards) : null),
@@ -1171,14 +1187,112 @@ export function FloatingCard({
       ) : null}
 
       {/* ==================================================================== */}
+      {/* 1B. MOBILE PICK & SAVE WATCHLIST DOCK (Khusus Layar HP)              */}
+      {/* ==================================================================== */}
+      {isMobilePickDockActive ? (
+        <section
+          ref={pickDockRef}
+          aria-label="Panel simpan titik pantau lokasi"
+          className="fixed inset-x-2 bottom-2 z-[460] rounded-2xl border border-sky-300/90 bg-white/95 p-3.5 shadow-2xl backdrop-blur-xl md:hidden"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 rounded-full bg-sky-600 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                <MapPin className="h-3 w-3" aria-hidden="true" />
+                Titik Pantau
+              </span>
+              <span className="text-[11px] font-semibold text-slate-500">
+                {watchlist.length}/{MAX_WATCHLIST_ITEMS} tersimpan
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSaveLabel('');
+                setFormError(null);
+                onClearPickedLocation?.();
+              }}
+              aria-label="Tutup panel titik pantau"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          {!pickedCoords ? (
+            <div className="mt-2.5 flex items-center justify-between gap-2">
+              <p className="text-xs leading-snug text-slate-600">
+                Ketuk titik mana saja di peta untuk menandai lokasi.
+              </p>
+              <button
+                type="button"
+                onClick={() => onSetPickedCoords?.(mapCenter)}
+                className="h-9 shrink-0 rounded-xl border border-sky-200 bg-sky-50 px-3 text-xs font-semibold text-sky-800 hover:bg-sky-100"
+              >
+                Tengah Peta
+              </button>
+            </div>
+          ) : (
+            <div className="mt-2.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-2.5 py-2 text-xs">
+                <div className="min-w-0">
+                  <p className="font-bold text-slate-900">Pin Terpilih</p>
+                  <p className="truncate text-[11px] text-slate-500">
+                    {pickedRisk?.nearestHazard
+                      ? `${pickedRisk.isInsideDangerZone ? 'Di dalam zona' : 'Terdekat'}: ${pickedRisk.nearestHazard.title} (${formatKm(pickedRisk.distanceKm ?? 0)})`
+                      : 'Tidak ada bencana aktif di dekat titik ini'}
+                  </p>
+                </div>
+                {pickedRisk ? <SeverityBadge severity={pickedRisk.status} /> : null}
+              </div>
+
+              {watchlist.length < MAX_WATCHLIST_ITEMS ? (
+                <form onSubmit={handleSavePickedToWatchlist} className="space-y-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={saveLabel}
+                      maxLength={24}
+                      onChange={(event) => {
+                        setSaveLabel(event.target.value);
+                        if (formError) setFormError(null);
+                      }}
+                      placeholder="Ketik nama lokasi (mis. Rumah / Kampus)"
+                      aria-label="Nama lokasi untuk disimpan ke pantauan"
+                      className="h-10 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/25"
+                    />
+                    <button
+                      type="submit"
+                      className="h-10 shrink-0 rounded-xl bg-sky-600 px-3.5 text-xs font-bold text-white shadow-sm hover:bg-sky-700 active:scale-95"
+                    >
+                      Simpan
+                    </button>
+                  </div>
+                  {formError ? (
+                    <p role="alert" className="text-[11px] font-medium text-rose-600">
+                      {formError}
+                    </p>
+                  ) : null}
+                </form>
+              ) : (
+                <p className="text-[11px] font-medium text-amber-800">
+                  Batas maksimal {MAX_WATCHLIST_ITEMS} lokasi pantau tercapai.
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {/* ==================================================================== */}
       {/* 2. FLOATING CARD UTAMA                                               */}
-      {/* Di mobile disembunyikan saat Simulasi aktif agar peta leluasa.        */}
+      {/* Di mobile disembunyikan saat Simulasi atau Pilih Titik aktif.        */}
       {/* ==================================================================== */}
       <aside
         ref={cardRef}
         aria-label="Ringkasan kebencanaan dan keamanan lokasi"
         className={`${
-          isSimulationActive ? 'hidden md:flex' : 'flex'
+          (isSimulationActive || isMobilePickDockActive) ? 'hidden md:flex' : 'flex'
         } fixed inset-x-2 bottom-2 z-[450] max-h-[74dvh] flex-col rounded-2xl border border-slate-200/80 bg-white/95 shadow-2xl backdrop-blur-xl [@media(display-mode:standalone)]:bottom-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)-0.65rem))] md:inset-x-auto md:bottom-4 md:left-4 md:top-24 md:max-h-none md:w-[404px]`}
       >
         {/* ---------- Header: Status Context Strip + Subjek Bencana Utama ---------- */}
