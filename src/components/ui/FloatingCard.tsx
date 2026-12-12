@@ -8,16 +8,20 @@ import {
   ArrowLeft,
   ArrowRight,
   Bookmark,
+  Calendar,
   Camera,
   Check,
   ChevronDown,
   ChevronUp,
   Copy,
   Crosshair,
+  Flame,
   FlaskConical,
   LocateFixed,
   MapPin,
+  Plane,
   Plus,
+  Radio,
   Route,
   Search,
   Share2,
@@ -27,8 +31,8 @@ import {
   X,
 } from 'lucide-react';
 import type { GeohazardLocationAudit } from '@/types/magmaPublic';
-import type { VolcanoLiveObservation } from '@/types/magmaLive';
-import { useHazardVisuals } from '@/hooks/useHazardVisuals';
+import type { VolcanoDetailBundle, VolcanoLiveObservation } from '@/types/magmaLive';
+import { useHazardVisuals, useVolcanoDetail } from '@/hooks/useHazardVisuals';
 import { EDUCATION_ARTICLES } from '@/data/education';
 import { analyzeUserRisk, evaluateWatchlist, generateSafeZone } from '@/lib/spatialEngine';
 import type {
@@ -309,15 +313,25 @@ function VolcanoLivePanel({
   onOpenSlideById?: (slideId: string) => void;
 }) {
   const [brokenUrls, setBrokenUrls] = useState<ReadonlySet<string>>(new Set());
+  const [selectedVisualIdx, setSelectedVisualIdx] = useState(0);
+  const [selectedHeliIdx, setSelectedHeliIdx] = useState(0);
 
   useEffect(() => {
     setBrokenUrls(new Set());
+    setSelectedVisualIdx(0);
+    setSelectedHeliIdx(0);
   }, [volcanoCode]);
 
   const validVisuals = (liveData?.visuals ?? []).filter((item) => !brokenUrls.has(item.imageUrl));
   const validHelicorders = (liveData?.helicorders ?? []).filter(
     (item) => !brokenUrls.has(item.imageUrl),
   );
+
+  const safeVisualIdx = validVisuals.length > 0 ? Math.min(selectedVisualIdx, validVisuals.length - 1) : 0;
+  const activeVisual = validVisuals[safeVisualIdx] ?? null;
+
+  const safeHeliIdx = validHelicorders.length > 0 ? Math.min(selectedHeliIdx, validHelicorders.length - 1) : 0;
+  const activeHeli = validHelicorders[safeHeliIdx] ?? null;
 
   const markBroken = (url: string) => {
     setBrokenUrls((prev) => {
@@ -331,7 +345,7 @@ function VolcanoLivePanel({
   if (isLoading && !liveData) {
     return (
       <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-500">
-        Menghubungkan ke Pos Pengamatan Gunung Api ({volcanoCode})…
+        Menghubungkan ke instrumen pos pengamatan ({volcanoCode})…
       </div>
     );
   }
@@ -342,90 +356,339 @@ function VolcanoLivePanel({
 
   return (
     <div className="mb-3 space-y-3">
-      {validVisuals.length > 0 ? (
+      {activeVisual ? (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-          <div className="flex items-center justify-between border-b border-slate-200/80 bg-white px-3 py-2">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-3 py-2">
             <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
               <Camera className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
-              CCTV / Visual Pos Pengamatan ({volcanoCode})
+              Kamera Pos Pengamatan ({validVisuals.length})
             </span>
-            <span className="text-[10px] font-medium text-slate-500">MAGMA Indonesia, PVMBG</span>
+            <span className="text-[10px] font-medium text-slate-500">outpost-hub PVMBG</span>
           </div>
-          <div className="space-y-2.5 p-2.5">
-            {validVisuals.map((item) => (
-              <figure key={item.id} className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-                <button
-                  type="button"
-                  onClick={() => onOpenSlideById?.(`cctv-${item.id}`)}
-                  aria-label={`Perbesar CCTV ${item.station}`}
-                  className="group relative block aspect-[16/9] w-full cursor-zoom-in overflow-hidden bg-slate-900 text-left"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={item.imageUrl}
-                    alt={`${item.station} — ${volcanoTitle}`}
-                    loading="lazy"
-                    onError={() => markBroken(item.imageUrl)}
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                  />
-                  <span className="pointer-events-none absolute bottom-2 right-2 rounded-md bg-slate-950/75 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
-                    Ketuk perbesar
-                  </span>
-                </button>
-                <figcaption className="px-2.5 py-2 text-[11px] leading-snug text-slate-600">
-                  <span className="font-semibold text-slate-800">{item.station}</span> ·{' '}
-                  <span>
-                    {new Date(item.capturedAt).toLocaleString('id-ID', {
-                      dateStyle: 'short',
-                      timeStyle: 'short',
-                      timeZone: 'Asia/Jakarta',
-                    })}{' '}
-                    WIB
-                  </span>
-                  {item.caption ? <p className="mt-0.5 text-slate-500">{item.caption}</p> : null}
-                </figcaption>
-              </figure>
-            ))}
+
+          {validVisuals.length > 1 ? (
+            <div className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-200/70 bg-slate-50/90 px-2.5 py-2">
+              {validVisuals.map((cam, idx) => {
+                const isSelected = idx === safeVisualIdx;
+                return (
+                  <button
+                    key={cam.id}
+                    type="button"
+                    onClick={() => setSelectedVisualIdx(idx)}
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                      isSelected
+                        ? 'border-sky-600 bg-sky-600 text-white shadow-sm'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {cam.sensor ? (
+                      <span
+                        className={`rounded px-1 py-0.2 font-mono text-[9px] uppercase ${
+                          isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {cam.sensor}
+                      </span>
+                    ) : null}
+                    <span className="max-w-[8rem] truncate">{cam.station.replace(/\s*\([^)]+\)/, '')}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
+          <div className="p-2.5">
+            <figure className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+              <button
+                type="button"
+                onClick={() => onOpenSlideById?.(`cctv-${activeVisual.id}`)}
+                aria-label={`Perbesar CCTV ${activeVisual.station}`}
+                className="group relative block aspect-[16/9] w-full cursor-zoom-in overflow-hidden bg-slate-900 text-left"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={activeVisual.imageUrl}
+                  alt={`${activeVisual.station} — ${volcanoTitle}`}
+                  loading="lazy"
+                  onError={() => markBroken(activeVisual.imageUrl)}
+                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                />
+                <span className="pointer-events-none absolute bottom-2 right-2 rounded-md bg-slate-950/75 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+                  Ketuk perbesar
+                </span>
+              </button>
+              <figcaption className="px-2.5 py-2 text-[11px] leading-snug text-slate-600">
+                <span className="font-semibold text-slate-800">{activeVisual.station}</span> ·{' '}
+                <span>
+                  {new Date(activeVisual.capturedAt).toLocaleString('id-ID', {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                    timeZone: 'Asia/Jakarta',
+                  })}{' '}
+                  WIB
+                </span>
+                {activeVisual.caption ? <p className="mt-0.5 text-slate-500">{activeVisual.caption}</p> : null}
+              </figcaption>
+            </figure>
           </div>
         </div>
       ) : null}
 
-      {validHelicorders.length > 0 ? (
+      {activeHeli ? (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-          <div className="flex items-center justify-between border-b border-slate-200/80 bg-white px-3 py-2">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-3 py-2">
             <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-              <Activity className="h-3.5 w-3.5 text-orange-600" aria-hidden="true" />
-              Seismogram Helicorder Live ({volcanoCode})
+              <Radio className="h-3.5 w-3.5 text-orange-600" aria-hidden="true" />
+              Seismograf Helicorder ({validHelicorders.length} Stasiun)
             </span>
-            <span className="text-[10px] font-medium text-slate-500">MAGMA Indonesia, PVMBG</span>
+            <span className="font-mono text-[10px] font-medium text-slate-500">24 JAM</span>
           </div>
-          <div className="space-y-2.5 p-2.5">
-            {validHelicorders.slice(0, 2).map((item) => (
-              <figure key={item.id} className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-                <div className="relative aspect-[16/9] w-full bg-white">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={item.imageUrl}
-                    alt={`Helicorder ${item.station} — ${volcanoTitle}`}
-                    loading="lazy"
-                    onError={() => markBroken(item.imageUrl)}
-                    className="h-full w-full object-contain"
-                  />
-                </div>
-                <figcaption className="border-t border-slate-100 px-2.5 py-1.5 text-[11px] text-slate-600">
-                  <span className="font-semibold text-slate-800">{item.station}</span> ·{' '}
-                  <span>
-                    {new Date(item.capturedAt).toLocaleString('id-ID', {
-                      dateStyle: 'short',
-                      timeStyle: 'short',
-                      timeZone: 'Asia/Jakarta',
-                    })}{' '}
-                    WIB
+
+          {validHelicorders.length > 1 ? (
+            <div className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-200/70 bg-slate-50/90 px-2.5 py-2">
+              {validHelicorders.map((heli, idx) => {
+                const isSelected = idx === safeHeliIdx;
+                const shortLabel = heli.scnl ?? heli.station;
+                return (
+                  <button
+                    key={heli.id}
+                    type="button"
+                    onClick={() => setSelectedHeliIdx(idx)}
+                    className={`shrink-0 rounded-full border px-2.5 py-1 font-mono text-[11px] font-semibold transition ${
+                      isSelected
+                        ? 'border-orange-600 bg-orange-600 text-white shadow-sm'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
+          <div className="p-2.5">
+            <figure className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+              <button
+                type="button"
+                onClick={() => onOpenSlideById?.(`heli-${activeHeli.id}`)}
+                aria-label={`Perbesar rekaman seismograf ${activeHeli.station}`}
+                className="group relative block aspect-[16/9] w-full cursor-zoom-in bg-white text-left"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={activeHeli.imageUrl}
+                  alt={`Helicorder ${activeHeli.station} — ${volcanoTitle}`}
+                  loading="lazy"
+                  onError={() => markBroken(activeHeli.imageUrl)}
+                  className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.02]"
+                />
+                <span className="pointer-events-none absolute bottom-2 right-2 rounded-md bg-slate-900/80 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+                  Perbesar grafik penuh
+                </span>
+              </button>
+              <figcaption className="border-t border-slate-100 px-2.5 py-1.5 text-[11px] text-slate-600">
+                <span className="font-semibold text-slate-800">{activeHeli.station}</span> ·{' '}
+                <span>Rekaman seismik kontinu PVMBG</span>
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+const VONA_COLOR_THEME: Record<string, { badge: string; dot: string; label: string }> = {
+  RED: {
+    badge: 'bg-red-50 text-red-800 ring-red-600/30',
+    dot: 'bg-red-600',
+    label: 'AWAS PENERBANGAN (RED)',
+  },
+  ORANGE: {
+    badge: 'bg-orange-50 text-orange-800 ring-orange-600/30',
+    dot: 'bg-orange-500',
+    label: 'SIAGA ABU VULKANIK (ORANGE)',
+  },
+  YELLOW: {
+    badge: 'bg-amber-50 text-amber-800 ring-amber-600/30',
+    dot: 'bg-amber-500',
+    label: 'WASPADA ABU (YELLOW)',
+  },
+  GREEN: {
+    badge: 'bg-emerald-50 text-emerald-800 ring-emerald-600/30',
+    dot: 'bg-emerald-500',
+    label: 'NORMAL PENERBANGAN (GREEN)',
+  },
+};
+
+function formatIndonesianDate(rawYmd: string | null): string | null {
+  if (!rawYmd) return null;
+  const parsed = Date.parse(rawYmd.includes('T') ? rawYmd : `${rawYmd}T00:00:00+07:00`);
+  if (!Number.isFinite(parsed)) return rawYmd;
+  return new Date(parsed).toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function VolcanoBulletinSection({
+  detail,
+  isLoading,
+}: {
+  detail: VolcanoDetailBundle | null;
+  isLoading: boolean;
+}) {
+  const [showAllVars, setShowAllVars] = useState(false);
+
+  if (isLoading && !detail) {
+    return (
+      <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2.5 text-xs text-slate-500">
+        Memuat laporan aktivitas (VAR), info letusan (VEN), & status penerbangan (VONA)…
+      </div>
+    );
+  }
+
+  if (!detail) return null;
+
+  const { statusSinceDate, latestVen, latestVona, recentVars } = detail;
+  const hasAnyContent = Boolean(statusSinceDate || latestVen || latestVona || recentVars.length > 0);
+  if (!hasAnyContent) return null;
+
+  const formattedSinceDate = formatIndonesianDate(statusSinceDate);
+  const vonaTheme = latestVona
+    ? (VONA_COLOR_THEME[latestVona.colorCode] ?? {
+        badge: 'bg-slate-100 text-slate-800 ring-slate-300',
+        dot: 'bg-slate-500',
+        label: latestVona.colorCode,
+      })
+    : null;
+
+  const displayedVars = showAllVars ? recentVars : recentVars.slice(0, 2);
+
+  return (
+    <div className="space-y-2.5 border-t border-slate-100 pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
+          Buletin Gunung Api (PVMBG)
+        </h3>
+        {formattedSinceDate ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+            <Calendar className="h-3 w-3 text-slate-500" aria-hidden="true" />
+            Status sejak {formattedSinceDate}
+          </span>
+        ) : null}
+      </div>
+
+      {/* Strip Status Penerbangan (VONA) */}
+      {latestVona && vonaTheme ? (
+        <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-800">
+              <Plane className="h-3.5 w-3.5 text-sky-700" aria-hidden="true" />
+              VONA · {latestVona.noticeNumber}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ring-inset ${vonaTheme.badge}`}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${vonaTheme.dot}`} aria-hidden="true" />
+              {latestVona.previousColorCode && latestVona.previousColorCode !== latestVona.colorCode
+                ? `${latestVona.previousColorCode} → ${latestVona.colorCode}`
+                : latestVona.colorCode}
+            </span>
+          </div>
+          <p className="mt-1.5 text-xs leading-relaxed text-slate-700">{latestVona.ashSummary}</p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+            {latestVona.ashHeightAslMeters !== null ? (
+              <span>Tinggi abu: ±{latestVona.ashHeightAslMeters.toLocaleString('id-ID')} m dpl</span>
+            ) : null}
+            {latestVona.ashMovement ? <span>{latestVona.ashMovement}</span> : null}
+            {latestVona.issuedLocal ? <span>Terbit: {latestVona.issuedLocal}</span> : null}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Kartu Kejadian Letusan Terkini (VEN) */}
+      {latestVen ? (
+        <div className="overflow-hidden rounded-xl border border-orange-200/90 bg-orange-50/50 p-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-orange-950">
+              <Flame className="h-3.5 w-3.5 text-orange-600" aria-hidden="true" />
+              Informasi Letusan Terkini (VEN)
+            </span>
+            <span className="rounded-full bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-orange-800 ring-1 ring-inset ring-orange-200">
+              {latestVen.localDatetime} {latestVen.timeZone}
+            </span>
+          </div>
+          <p className="mt-1.5 text-xs leading-relaxed text-slate-800">
+            {latestVen.visualDescription}
+          </p>
+          {latestVen.photoUrl ? (
+            <a
+              href={latestVen.photoUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 block overflow-hidden rounded-lg border border-orange-200/80 bg-slate-900"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={latestVen.photoUrl}
+                alt={`Dokumentasi erupsi ${latestVen.volcanoName}`}
+                loading="lazy"
+                className="aspect-[16/9] w-full object-cover"
+              />
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* Linimasa Laporan Aktivitas (VAR) */}
+      {displayedVars.length > 0 ? (
+        <div className="rounded-xl border border-slate-200 bg-white p-2.5">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold text-slate-800">
+              Laporan Aktivitas Terbaru (VAR)
+            </span>
+            <span className="text-[10px] font-medium text-slate-500">
+              {recentVars.length} laporan terakhir
+            </span>
+          </div>
+
+          <ol className="space-y-2.5 border-l-2 border-slate-200 pl-3">
+            {displayedVars.map((item) => (
+              <li key={item.noticeNumber} className="relative text-xs">
+                <span
+                  className="absolute -left-[17px] top-1.5 h-2 w-2 rounded-full bg-sky-600 ring-2 ring-white"
+                  aria-hidden="true"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <span className="font-semibold text-slate-900">
+                    {formatIndonesianDate(item.date) ?? item.date}
                   </span>
-                </figcaption>
-              </figure>
+                  <span className="font-mono text-[10px] text-slate-400">#{item.noticeNumber}</span>
+                </div>
+                <p className="mt-0.5 leading-relaxed text-slate-600">{item.visualSummary}</p>
+                {item.seismicSummary.length > 0 ? (
+                  <p className="mt-1 rounded bg-slate-50 px-2 py-1 text-[11px] text-slate-700">
+                    Seismik: {item.seismicSummary[0]}
+                  </p>
+                ) : null}
+              </li>
             ))}
-          </div>
+          </ol>
+
+          {recentVars.length > 2 ? (
+            <button
+              type="button"
+              onClick={() => setShowAllVars((prev) => !prev)}
+              className="mt-2.5 flex w-full items-center justify-center rounded-lg border border-slate-200 bg-slate-50 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100"
+            >
+              {showAllVars
+                ? 'Sembunyikan riwayat lebih lama'
+                : `Lihat ${recentVars.length - 2} laporan aktivitas sebelumnya`}
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -883,6 +1146,9 @@ export function FloatingCard({
   }, [ranked, searchQuery, statusFilter]);
 
   const selectedHazard = effectiveHazards.find((hazard) => hazard.id === selectedHazardId) ?? null;
+  const { detail: volcanoDetail, isLoadingDetail: isLoadingVolcanoDetail } = useVolcanoDetail(
+    selectedHazard ?? userAnalysis?.nearestHazard ?? effectiveHazards[0] ?? null,
+  );
   const isSelectionExplicit = selectedHazard !== null;
   const activeHazard: UnifiedHazard | null =
     selectedHazard ?? userAnalysis?.nearestHazard ?? effectiveHazards[0] ?? null;
@@ -1711,6 +1977,13 @@ export function FloatingCard({
                 <p className="rounded-lg bg-emerald-50/90 px-2.5 py-1.5 text-[11px] leading-snug text-emerald-900">
                   {shareToast}
                 </p>
+              ) : null}
+
+              {activeHazard.category === 'GUNUNG_API' ? (
+                <VolcanoBulletinSection
+                  detail={volcanoDetail}
+                  isLoading={isLoadingVolcanoDetail}
+                />
               ) : null}
 
               {/* Perbedaan Tegas Mode Warga vs Mode Teknis */}

@@ -51,10 +51,9 @@ function matchesVolcanoCode(entry: JsonRecord, targetCode: string): boolean {
 function normalizeVisual(raw: unknown, index: number, targetCode: string): VolcanoLiveVisualItem | null {
   if (!isRecord(raw) || !matchesVolcanoCode(raw, targetCode)) return null;
 
-  const firstFromArray =
-    Array.isArray(raw.urls)
-      ? raw.urls.map((u) => asString(u)).find((u): u is string => Boolean(u && /^https?:\/\//i.test(u)))
-      : null;
+  const firstFromArray = Array.isArray(raw.urls)
+    ? raw.urls.map((u) => asString(u)).find((u): u is string => Boolean(u && /^https?:\/\//i.test(u)))
+    : null;
 
   const imageUrl =
     firstFromArray ??
@@ -69,13 +68,13 @@ function normalizeVisual(raw: unknown, index: number, targetCode: string): Volca
     asString(raw.pos) ??
     asString(raw.stasiun) ??
     `POS ${targetCode}`;
-  const sensor = asString(raw.sensor);
+  const sensor = asString(raw.sensor)?.toUpperCase() ?? null;
 
   const caption =
     asString(raw.keterangan) ??
     asString(raw.deskripsi) ??
     asString(raw.title) ??
-    (sensor ? `Kamera ${sensor} Pos Pengamatan ${station}` : `Citra visual pos pengamatan (${station})`);
+    (sensor ? `Kamera ${sensor} · Pos Pengamatan ${station}` : `Citra visual pos pengamatan (${station})`);
 
   const capturedAt = parseTimestamp(
     asString(raw.captured_at) ??
@@ -88,6 +87,7 @@ function normalizeVisual(raw: unknown, index: number, targetCode: string): Volca
   return {
     id: asString(raw.id) ?? `vis-${targetCode}-${index}`,
     station: sensor ? `${station} (${sensor})` : station,
+    sensor,
     imageUrl,
     caption,
     capturedAt,
@@ -105,6 +105,10 @@ function normalizeHelicorder(raw: unknown, index: number, targetCode: string): V
     asString(raw.foto) ??
     asString(raw.file);
   if (!imageUrl || !/^https?:\/\//i.test(imageUrl)) return null;
+
+  const fullImageUrl = imageUrl.includes('size=thumb')
+    ? imageUrl.replace('size=thumb', 'size=full')
+    : imageUrl;
 
   const baseStation =
     asString(raw.station) ??
@@ -125,7 +129,9 @@ function normalizeHelicorder(raw: unknown, index: number, targetCode: string): V
   return {
     id: String(raw.id ?? `heli-${targetCode}-${index}`),
     station,
+    scnl,
     imageUrl,
+    fullImageUrl,
     capturedAt,
   };
 }
@@ -154,31 +160,31 @@ export async function GET(request: Request): Promise<NextResponse> {
   }
 
   try {
-    const visualRaw = await magmaFetchAuth<unknown>('/api/v2/volcano/visual', {
-      query: { code: rawCode },
-      revalidateSeconds: 60,
-    });
-
-    await new Promise((resolve) => setTimeout(resolve, 200));
-
-    const heliSettled = await Promise.allSettled([
+    const [visualSettled, heliSettled] = await Promise.allSettled([
+      magmaFetchAuth<unknown>('/api/v2/volcano/visual', {
+        query: { code: rawCode, limit: 100 },
+        revalidateSeconds: 45,
+      }),
       magmaFetchAuth<unknown>('/api/v2/volcano/helicorder', {
-        query: { code: rawCode },
-        revalidateSeconds: 60,
+        query: { code: rawCode, limit: 200 },
+        revalidateSeconds: 45,
       }),
     ]);
 
-    const visuals = extractArray(visualRaw)
-      .map((item, idx) => normalizeVisual(item, idx, rawCode))
-      .filter((item): item is VolcanoLiveVisualItem => item !== null)
-      .slice(0, 4);
+    const visuals =
+      visualSettled.status === 'fulfilled'
+        ? extractArray(visualSettled.value)
+            .map((item, idx) => normalizeVisual(item, idx, rawCode))
+            .filter((item): item is VolcanoLiveVisualItem => item !== null)
+            .slice(0, 8)
+        : [];
 
     const helicorders =
-      heliSettled[0]?.status === 'fulfilled'
-        ? extractArray(heliSettled[0].value)
+      heliSettled.status === 'fulfilled'
+        ? extractArray(heliSettled.value)
             .map((item, idx) => normalizeHelicorder(item, idx, rawCode))
             .filter((item): item is VolcanoHelicorderItem => item !== null)
-            .slice(0, 3)
+            .slice(0, 6)
         : [];
 
     const payload: VolcanoLiveObservation = {
@@ -192,7 +198,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     return NextResponse.json(payload, {
       status: 200,
       headers: {
-        'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+        'Cache-Control': 'public, s-maxage=45, stale-while-revalidate=240',
       },
     });
   } catch {

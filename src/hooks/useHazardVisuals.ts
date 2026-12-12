@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { UnifiedHazard } from '@/types/hazard';
-import type { VolcanoLiveObservation } from '@/types/magmaLive';
+import type { VolcanoDetailBundle, VolcanoLiveObservation } from '@/types/magmaLive';
 
 export interface HazardVisualSlide {
   id: string;
-  kind: 'CCTV' | 'POS_PGA';
+  kind: 'CCTV' | 'POS_PGA' | 'HELICORDER' | 'VEN';
   badge: string;
   title: string;
   imageUrl: string;
@@ -15,9 +15,12 @@ export interface HazardVisualSlide {
 }
 
 const liveObservationCache = new Map<string, VolcanoLiveObservation>();
-const inflightRequests = new Map<string, Promise<VolcanoLiveObservation | null>>();
+const inflightLiveRequests = new Map<string, Promise<VolcanoLiveObservation | null>>();
 
-function extractVolcanoCode(hazard: UnifiedHazard | null): string | null {
+const volcanoDetailCache = new Map<string, VolcanoDetailBundle>();
+const inflightDetailRequests = new Map<string, Promise<VolcanoDetailBundle | null>>();
+
+export function extractVolcanoCode(hazard: UnifiedHazard | null): string | null {
   if (!hazard || hazard.category !== 'GUNUNG_API') return null;
   const rawCode = String(
     hazard.technicalDetail['Kode Gunung Api'] ?? hazard.id.replace(/^magma-volcano-/i, ''),
@@ -31,7 +34,7 @@ async function fetchVolcanoLiveShared(volcanoCode: string): Promise<VolcanoLiveO
   const cached = liveObservationCache.get(volcanoCode);
   if (cached) return cached;
 
-  const existing = inflightRequests.get(volcanoCode);
+  const existing = inflightLiveRequests.get(volcanoCode);
   if (existing) return existing;
 
   const req = fetch(`/api/magma/volcano-live?code=${encodeURIComponent(volcanoCode)}`)
@@ -45,11 +48,81 @@ async function fetchVolcanoLiveShared(volcanoCode: string): Promise<VolcanoLiveO
     })
     .catch(() => null)
     .finally(() => {
-      inflightRequests.delete(volcanoCode);
+      inflightLiveRequests.delete(volcanoCode);
     });
 
-  inflightRequests.set(volcanoCode, req);
+  inflightLiveRequests.set(volcanoCode, req);
   return req;
+}
+
+async function fetchVolcanoDetailShared(volcanoCode: string): Promise<VolcanoDetailBundle | null> {
+  const cached = volcanoDetailCache.get(volcanoCode);
+  if (cached) return cached;
+
+  const existing = inflightDetailRequests.get(volcanoCode);
+  if (existing) return existing;
+
+  const req = fetch(`/api/magma/volcano-detail?code=${encodeURIComponent(volcanoCode)}`)
+    .then(async (res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return (await res.json()) as VolcanoDetailBundle;
+    })
+    .then((payload) => {
+      volcanoDetailCache.set(volcanoCode, payload);
+      return payload;
+    })
+    .catch(() => null)
+    .finally(() => {
+      inflightDetailRequests.delete(volcanoCode);
+    });
+
+  inflightDetailRequests.set(volcanoCode, req);
+  return req;
+}
+
+export function useVolcanoDetail(hazard: UnifiedHazard | null) {
+  const volcanoCode = extractVolcanoCode(hazard);
+  const [detail, setDetail] = useState<VolcanoDetailBundle | null>(() =>
+    volcanoCode ? (volcanoDetailCache.get(volcanoCode) ?? null) : null,
+  );
+  const [isLoadingDetail, setIsLoadingDetail] = useState<boolean>(() =>
+    Boolean(volcanoCode && !volcanoDetailCache.has(volcanoCode)),
+  );
+
+  useEffect(() => {
+    if (!volcanoCode) {
+      setDetail(null);
+      setIsLoadingDetail(false);
+      return;
+    }
+
+    const cached = volcanoDetailCache.get(volcanoCode);
+    if (cached) {
+      setDetail(cached);
+      setIsLoadingDetail(false);
+      return;
+    }
+
+    let cancelled = false;
+    setDetail(null);
+    setIsLoadingDetail(true);
+
+    void fetchVolcanoDetailShared(volcanoCode).then((payload) => {
+      if (cancelled) return;
+      setDetail(payload);
+      setIsLoadingDetail(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [volcanoCode, hazard?.id]);
+
+  return {
+    volcanoCode,
+    detail,
+    isLoadingDetail,
+  };
 }
 
 export function useHazardVisuals(hazard: UnifiedHazard | null) {
@@ -117,7 +190,7 @@ export function useHazardVisuals(hazard: UnifiedHazard | null) {
       items.push({
         id: `cctv-${vis.id}`,
         kind: 'CCTV',
-        badge: 'CCTV / Pos Pengamatan',
+        badge: vis.sensor ? `${vis.sensor} · Pos Pengamatan` : 'CCTV / Pos Pengamatan',
         title: vis.station,
         imageUrl: vis.imageUrl,
         subtitle: `${formattedTime} WIB`,
@@ -136,6 +209,23 @@ export function useHazardVisuals(hazard: UnifiedHazard | null) {
         imageUrl: pgaUrl,
         subtitle: 'magma.vsi.esdm.go.id',
         caption: hazard.observationCaption,
+      });
+    }
+
+    for (const heli of liveData?.helicorders ?? []) {
+      const targetUrl = heli.fullImageUrl || heli.imageUrl;
+      if (!targetUrl || brokenUrls.has(targetUrl) || brokenUrls.has(heli.imageUrl) || seenUrls.has(targetUrl)) {
+        continue;
+      }
+      seenUrls.add(targetUrl);
+      items.push({
+        id: `heli-${heli.id}`,
+        kind: 'HELICORDER',
+        badge: 'Seismogram Helicorder',
+        title: heli.station,
+        imageUrl: targetUrl,
+        subtitle: 'Rekaman Seismik 24 Jam · MAGMA PVMBG',
+        caption: `Stasiun seismograf ${heli.station} (${hazard.title})`,
       });
     }
 
