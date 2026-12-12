@@ -692,9 +692,14 @@ export function FloatingCard({
   const pickDockRef = useRef<HTMLElement>(null);
   const cardBodyRef = useRef<HTMLDivElement>(null);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isHeaderScrolled, setIsHeaderScrolled] = useState(false);
 
   useEffect(() => {
     onExpandedChange?.(isExpanded);
+    if (!isExpanded) {
+      setIsHeaderScrolled(false);
+      if (cardBodyRef.current) cardBodyRef.current.scrollTop = 0;
+    }
   }, [isExpanded, onExpandedChange]);
 
   const [hasCopiedShare, setHasCopiedShare] = useState(false);
@@ -1103,7 +1108,8 @@ export function FloatingCard({
         <section
           ref={simDockRef}
           aria-label="Kontrol simulasi radius bahaya"
-          className="fixed inset-x-2 bottom-2 z-[460] rounded-2xl border border-violet-300/90 bg-white/95 p-3.5 shadow-2xl backdrop-blur-xl md:inset-x-auto md:bottom-4 md:left-[432px] md:right-20 md:max-w-lg"
+          style={{ ['--sim-bottom' as string]: 'max(1.5rem, calc(env(safe-area-inset-bottom, 0px) + 1rem))' }}
+          className="fixed inset-x-2 z-[460] rounded-2xl border border-violet-300/90 bg-white/95 p-3.5 shadow-2xl backdrop-blur-xl md:inset-x-auto md:bottom-4 md:left-[432px] md:right-20 md:max-w-lg bottom-[var(--sim-bottom)] pb-5 md:bottom-4 md:pb-3.5"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -1296,9 +1302,16 @@ export function FloatingCard({
         } fixed inset-x-2 bottom-2 z-[450] max-h-[74dvh] flex-col rounded-2xl border border-slate-200/80 bg-white/95 shadow-2xl backdrop-blur-xl [@media(display-mode:standalone)]:bottom-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)-0.65rem))] md:inset-x-auto md:bottom-4 md:left-4 md:top-24 md:max-h-none md:w-[404px]`}
       >
         {/* ---------- Header: Status Context Strip + Subjek Bencana Utama ---------- */}
-        <header className="shrink-0 border-b border-slate-200/70 px-4 pb-3 pt-2 md:pt-3.5">
-          {/* Handle ekspansi khusus Mobile */}
-          <button
+        <header
+            className={`shrink-0 px-4 pt-2.5 transition-colors ${
+              isExpanded
+                ? isHeaderScrolled
+                  ? 'border-b border-slate-200/80 bg-white/95 pb-2.5'
+                  : 'pb-1.5'
+                : 'border-b border-slate-100 pb-3'
+            } ${isHeaderScrolled ? 'md:border-b md:border-slate-200/80 md:pb-2.5' : 'md:border-b-0 md:pb-0'}`}
+          >
+            <button
             type="button"
             onClick={() => setIsExpanded((value) => !value)}
             aria-expanded={isExpanded}
@@ -1316,7 +1329,33 @@ export function FloatingCard({
             </span>
           </button>
 
-          {/* Context Strip: Status Pengguna + Indikator Mode + Reset Pilihan Bencana */}
+            {/* Sticky Mini-Header: muncul otomatis saat konten di-scroll ke bawah */}
+            {isHeaderScrolled ? (
+              <div
+                className={`items-center justify-between gap-2 ${
+                  isExpanded ? 'mt-1 flex' : 'hidden md:mt-1 md:flex'
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  {activeHazard && activeTheme ? (
+                    <span
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border ${activeTheme.panel}`}
+                    >
+                      <ActiveIcon className={`h-3.5 w-3.5 ${activeTheme.text}`} aria-hidden="true" />
+                    </span>
+                  ) : null}
+                  <p className="min-w-0 truncate text-xs font-bold text-slate-900">
+                    {headerTitle}
+                  </p>
+                </div>
+                {activeHazard ? <SeverityBadge severity={activeHazard.severity} /> : null}
+              </div>
+            ) : null}
+
+            {/* Ringkasan Header saat kartu HP tertutup (!isExpanded) */}
+            {!isExpanded ? (
+              <div className="md:hidden">
+                {/* Context Strip: Status Pengguna + Indikator Mode + Reset Pilihan Bencana */}
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <span
@@ -1401,14 +1440,105 @@ export function FloatingCard({
               </p>
             </div>
           </div>
-        </header>
+              </div>
+            ) : null}
+          </header>
 
         {/* ---------- Body (scrollable) ---------- */}
         <div
+            onScroll={(e) => setIsHeaderScrolled(e.currentTarget.scrollTop > 36)}
           ref={cardBodyRef}
           id={bodyId}
           className={`${isExpanded ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 md:flex`}
         >
+            {/* Hero Header Lengkap (Ikut ter-scroll agar ruang baca maksimal) */}
+            <div className="border-b border-slate-100 pb-3.5">
+              {/* Context Strip: Status Pengguna + Indikator Mode + Reset Pilihan Bencana */}
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                title={
+                  offlineTimeLabel
+                    ? `Mode offline — menampilkan data terakhir pukul ${offlineTimeLabel}`
+                    : undefined
+                }
+                className={`inline-flex md:hidden items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  isLive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${isLive ? 'bg-emerald-500' : 'bg-slate-400'}`}
+                  aria-hidden="true"
+                />
+                {isLive ? 'LIVE' : offlineTimeLabel ? `OFFLINE · ${offlineTimeLabel}` : 'OFFLINE'}
+              </span>
+
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset ${
+                  userStatusTheme ? userStatusTheme.badge : NEUTRAL_BADGE
+                }`}
+              >
+                {userStatusTheme ? (
+                  <span className={`h-1.5 w-1.5 rounded-full ${userStatusTheme.dot}`} aria-hidden="true" />
+                ) : null}
+                Lokasi Anda: {userStatusTheme ? userStatusTheme.label : 'Belum aktif'}
+              </span>
+            </div>
+
+            {isSelectionExplicit ? (
+              <button
+                type="button"
+                onClick={() => onSelectHazard(null)}
+                className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+              >
+                <ArrowLeft className="h-3 w-3" aria-hidden="true" />
+                Terdekat
+              </button>
+            ) : null}
+          </div>
+
+          {/* Subjek Utama Kartu: Bencana Terpilih atau Bencana Terdekat */}
+          <div className="mt-2.5 flex items-start gap-2.5">
+            {activeHazard && activeTheme ? (
+              <span
+                className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${activeTheme.panel}`}
+              >
+                <ActiveIcon className={`h-5 w-5 ${activeTheme.text}`} aria-hidden="true" />
+              </span>
+            ) : null}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <p className="min-w-0 truncate text-[11px] font-semibold uppercase leading-none tracking-wide text-slate-500">
+                  {activeHazard
+                    ? `${isSelectionExplicit ? 'Bencana Terpilih' : 'Bencana Terdekat'} · ${CATEGORY_META[activeHazard.category].label}`
+                    : 'Pemantauan Nasional'}
+                </p>
+                {activeHazard ? <SeverityBadge severity={activeHazard.severity} /> : null}
+              </div>
+
+              <h2
+                className={`mt-2 w-full text-lg font-extrabold text-slate-900 ${
+                  isExpanded
+                    ? 'whitespace-normal break-words leading-snug'
+                    : 'truncate leading-tight md:whitespace-normal md:break-words md:leading-snug'
+                }`}
+              >
+                {headerTitle}
+              </h2>
+
+              {/* Information Scent 1 Baris (Sejajar dalam container judul utama) */}
+              <p
+                className={`mt-1.5 text-xs font-medium leading-snug ${
+                  activeHazard && activeDistanceKm !== null && activeDistanceKm <= activeHazard.radiusKm
+                    ? 'text-red-700'
+                    : 'text-slate-600'
+                }`}
+              >
+                {headerScentText}
+              </p>
+            </div>
+          </div>
+            </div>
           {/* Banner Mode Teknis (Penegasan Perbedaan Mode) */}
           {viewMode === 'TEKNIS' ? (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-slate-100">
