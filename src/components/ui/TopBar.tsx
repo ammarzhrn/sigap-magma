@@ -50,11 +50,11 @@ export function TopBar({
   const theme = userStatus ? SEVERITY_THEME[userStatus] : null;
   const offlineTimeLabel = !isLive && lastUpdatedAt ? formatCompactTime(lastUpdatedAt) : null;
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const headerRef = useRef<HTMLElement>(null);
+  const topRowRef = useRef<HTMLDivElement>(null);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const el = headerRef.current;
+    const el = topRowRef.current;
     if (!el) return;
     const syncTopBarBottom = () => {
       const rect = el.getBoundingClientRect();
@@ -92,10 +92,10 @@ export function TopBar({
   }, [isMobileMenuOpen]);
 
   return (
-    <header ref={headerRef} className="sigap-topbar p-2 sm:p-4">
+    <header className="sigap-topbar p-2 sm:p-4">
       <div className="mx-auto flex max-w-[1600px] flex-col">
         {/* Baris utama: sejajar vertikal (items-center) antara toggle kiri & tombol kanan */}
-        <div className="flex w-full items-center justify-between gap-2">
+        <div ref={topRowRef} className="flex w-full items-center justify-between gap-2">
           {/* Pill status lokasi - tampil di desktop saja */}
           <div
             role="status"
