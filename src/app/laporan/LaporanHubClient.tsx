@@ -30,6 +30,24 @@ interface TechnicalRecItem {
   updatedAt: string | null;
 }
 
+function formatArchiveOccurredAt(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return 'Terkini';
+  const parsed = Date.parse(trimmed);
+  if (Number.isFinite(parsed) && /^\d{4}-\d{2}-\d{2}T/.test(trimmed)) {
+    const formatted = new Intl.DateTimeFormat('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Asia/Jakarta',
+    }).format(new Date(parsed));
+    return `${formatted} WIB`;
+  }
+  return trimmed;
+}
+
 export function LaporanHubClient({
   selectedHazardId,
   selectedTitle,
@@ -316,7 +334,7 @@ export function LaporanHubClient({
                     >
                       {item.severityLabel}
                     </span>
-                    <span className="font-mono text-xs text-slate-500">{item.occurredAt}</span>
+                    <span className="text-xs font-medium text-slate-500">{formatArchiveOccurredAt(item.occurredAt)}</span>
                   </div>
                   <h3 className="mt-2 text-sm font-bold text-slate-900 sm:text-base">{item.title}</h3>
                   {item.province || item.regency ? (

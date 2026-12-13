@@ -559,7 +559,7 @@ function CustomMapControls({
   return (
     <div
       ref={containerRef}
-      className="pointer-events-none fixed right-3 bottom-6 z-[440] flex items-end gap-2 max-md:right-2.5 max-md:bottom-[calc(var(--sigap-card-offset,148px)+30px)] transition-[bottom] duration-200"
+      className="pointer-events-none fixed right-3 bottom-6 z-[440] flex items-end gap-2 max-md:right-4.5 max-md:bottom-[calc(var(--sigap-card-offset,148px)+30px)] transition-[bottom] duration-200"
     >
       {/* Kolom kiri: Toggle Zona Longsor Jabar di atas Basemap Switcher */}
       <div className="pointer-events-auto flex flex-col items-end gap-2">

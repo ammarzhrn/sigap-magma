@@ -43,6 +43,35 @@ function extractArray(payload: unknown): unknown[] {
   return [];
 }
 
+function formatArchiveTimestamp(rawDate: string | null): string {
+  if (!rawDate) return 'Terkini';
+  const trimmed = rawDate.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const parsedDateOnly = Date.parse(`${trimmed}T00:00:00+07:00`);
+    if (Number.isFinite(parsedDateOnly)) {
+      return new Intl.DateTimeFormat('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'Asia/Jakarta',
+      }).format(new Date(parsedDateOnly));
+    }
+  }
+  const normalized = trimmed.replace(' ', 'T');
+  const withTz = /[zZ]|[+-]\d{2}:?\d{2}$/.test(normalized) ? normalized : `${normalized}+07:00`;
+  const parsed = Date.parse(withTz);
+  if (!Number.isFinite(parsed)) return trimmed;
+  const formatted = new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Jakarta',
+  }).format(new Date(parsed));
+  return `${formatted} WIB`;
+}
+
 export async function GET(): Promise<NextResponse> {
   if (!hasMagmaCredentials()) {
     return NextResponse.json({ items: [], fetchedAt: new Date().toISOString() }, { status: 200 });
@@ -81,7 +110,7 @@ export async function GET(): Promise<NextResponse> {
           title: stripHtml(title),
           province,
           regency,
-          occurredAt: asString(raw.tanggal) ?? asString(raw.created_at) ?? new Date().toISOString(),
+          occurredAt: formatArchiveTimestamp(asString(raw.iso_datetime) ?? asString(raw.local_datetime) ?? asString(raw.tanggal) ?? asString(raw.updated_at) ?? asString(raw.created_at)),
           summary: stripHtml(
             asString(raw.deskripsi) ??
               asString(raw.dampak) ??
@@ -111,7 +140,7 @@ export async function GET(): Promise<NextResponse> {
           province: asString(raw.provinsi),
           regency: asString(raw.kabupaten),
           occurredAt:
-            asString(raw.tanggal) ?? asString(raw.waktu) ?? asString(raw.created_at) ?? new Date().toISOString(),
+            formatArchiveTimestamp(asString(raw.updated_at) ?? asString(raw.local_datetime) ?? asString(raw.iso_datetime) ?? asString(raw.date) ?? asString(raw.tanggal) ?? asString(raw.waktu) ?? asString(raw.created_at)),
           summary: stripHtml(
             asString(raw.deskripsi) ??
               asString(raw.tanggapan) ??

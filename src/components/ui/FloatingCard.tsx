@@ -1867,10 +1867,12 @@ export function FloatingCard({
               </p>
 
               {formatHazardRecordedTimestamp(activeHazard) ? (
-                <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-slate-100/90 px-2 py-0.5 text-[11px] font-medium tabular-nums text-slate-600">
-                  <Calendar className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
-                  <span>{formatHazardRecordedTimestamp(activeHazard)}</span>
-                </p>
+                <div className="mt-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200/90 bg-sky-50/90 px-2.5 py-1 text-xs font-semibold tabular-nums text-sky-950 shadow-2xs">
+                    <Calendar className="h-3.5 w-3.5 shrink-0 text-sky-600" aria-hidden="true" />
+                    <span>{formatHazardRecordedTimestamp(activeHazard)}</span>
+                  </span>
+                </div>
               ) : null}
             </div>
           </div>
