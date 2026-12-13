@@ -293,21 +293,21 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
   const mapH = 550;
 
   const effectiveSpanKm = radiusKm + 3;
-  const totalDiameterMeters = effectiveSpanKm * 2.4 * 1000;
+  const totalDiameterMeters = effectiveSpanKm * 2.15 * 1000;
   const rawZoom = Math.log2(
-    (156543.03392 * Math.cos((hazardLat * Math.PI) / 180) * 440) / totalDiameterMeters,
+    (156543.03392 * Math.cos((hazardLat * Math.PI) / 180) * 460) / totalDiameterMeters,
   );
-  const zoom = Math.max(7, Math.min(14, Math.floor(Number.isFinite(rawZoom) ? rawZoom : 11)));
+  const zoom = Math.max(7, Math.min(14, Math.round(Number.isFinite(rawZoom) ? rawZoom : 11)));
   const mpp = metersPerPixel(hazardLat, zoom);
 
   const viewCenterTile = latLngToTileFraction(hazardLat, hazardLng, zoom);
   const hx = Math.round(mapW / 2);
   const hy = Math.round(mapH / 2);
 
-  const dangerR = Math.max(46, Math.min(185, Math.round((radiusKm * 1000) / mpp)));
+  const dangerR = Math.max(54, Math.min(195, Math.round((radiusKm * 1000) / mpp)));
   const safeOuterR = Math.max(
-    dangerR + 34,
-    Math.min(255, Math.round(((radiusKm + 3) * 1000) / mpp)),
+    dangerR + 28,
+    Math.min(248, Math.round(((radiusKm + 3) * 1000) / mpp)),
   );
 
   const ashReachR = Math.max(dangerR + 68, Math.min(250, Math.round(dangerR * 1.65)));
@@ -333,9 +333,9 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
     }
   }
 
-  // Titik keluar terdekat di perimeter luar bahaya sesuai arah bearing sebenarnya
-  const exitX = Math.round(hx + (dangerR + 12) * Math.cos(escapeBearingRad));
-  const exitY = Math.round(hy + (dangerR + 12) * Math.sin(escapeBearingRad));
+  // Titik keluar terdekat tepat di atas garis batas lingkaran bahaya (selaras dengan peta utama)
+  const exitX = Math.round(hx + dangerR * Math.cos(escapeBearingRad));
+  const exitY = Math.round(hy + dangerR * Math.sin(escapeBearingRad));
 
   const tiles = await fetchBasemapTiles(hazardLat, hazardLng, zoom, mapW, mapH);
   const sevTheme = SEVERITY_PALETTE[severity];
@@ -485,12 +485,20 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
                 <circle
                   cx={px}
                   cy={py}
-                  r="16"
-                  fill="#2563eb"
+                  r="20"
+                  fill="rgba(234, 88, 12, 0.28)"
                   stroke="#ffffff"
-                  strokeWidth="4"
+                  strokeWidth="2.5"
                 />
-                <circle cx={px} cy={py} r="5" fill="#ffffff" />
+                <circle
+                  cx={px}
+                  cy={py}
+                  r="13"
+                  fill="#ea580c"
+                  stroke="#ffffff"
+                  strokeWidth="3.5"
+                />
+                <circle cx={px} cy={py} r="4.5" fill="#ffffff" />
               </>
             ) : null}
 

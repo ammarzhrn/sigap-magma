@@ -203,6 +203,11 @@ function buildEmergencyShareMessage(params: {
     walk: isInsideDanger && walkingMinutes !== null ? String(walkingMinutes) : undefined,
     plat: userCoords ? userCoords[1].toFixed(5) : undefined,
     plng: userCoords ? userCoords[0].toFixed(5) : undefined,
+    ashDir: hazard.category === 'GUNUNG_API' && hazard.ashPlume ? hazard.ashPlume.directionLabelId : undefined,
+    ashBearing:
+      hazard.category === 'GUNUNG_API' && hazard.ashPlume
+        ? hazard.ashPlume.bearingDeg.toFixed(1)
+        : undefined,
   });
 
   const lines: string[] = [
@@ -290,6 +295,14 @@ function buildWatchlistShareMessage(evaluation: WatchlistEvaluation): string {
     walk: walkMin !== undefined ? String(walkMin) : undefined,
     plat: item.coordinates[1].toFixed(5),
     plng: item.coordinates[0].toFixed(5),
+    ashDir:
+      nearestHazard?.category === 'GUNUNG_API' && nearestHazard.ashPlume
+        ? nearestHazard.ashPlume.directionLabelId
+        : undefined,
+    ashBearing:
+      nearestHazard?.category === 'GUNUNG_API' && nearestHazard.ashPlume
+        ? nearestHazard.ashPlume.bearingDeg.toFixed(1)
+        : undefined,
   });
 
   const lines: string[] = [

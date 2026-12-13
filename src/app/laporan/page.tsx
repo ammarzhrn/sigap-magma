@@ -33,16 +33,30 @@ export async function generateMetadata({
   const status = firstParam(resolved, 's') ?? firstParam(resolved, 'status') ?? severity;
   const distance = firstParam(resolved, 'd') ?? firstParam(resolved, 'dist');
   const direction = firstParam(resolved, 'dir');
+  const bearing = firstParam(resolved, 'bearing');
+  const escapeKm = firstParam(resolved, 'esc');
+  const walkMin = firstParam(resolved, 'walk');
+  const plat = firstParam(resolved, 'plat');
+  const plng = firstParam(resolved, 'plng');
+  const ashDir = firstParam(resolved, 'ashDir');
+  const ashBearing = firstParam(resolved, 'ashBearing');
 
   const ogQuery = new URLSearchParams();
   if (hazardId) ogQuery.set('hazard', hazardId);
   if (locationLabel) ogQuery.set('loc', locationLabel);
   if (status) ogQuery.set('s', status);
   if (distance) ogQuery.set('d', distance);
-  if (direction) ogQuery.set('dir', direction);
+  if (direction && direction !== 'Luar Radius') ogQuery.set('dir', direction);
+  if (bearing) ogQuery.set('bearing', bearing);
+  if (escapeKm) ogQuery.set('esc', escapeKm);
+  if (walkMin) ogQuery.set('walk', walkMin);
+  if (plat) ogQuery.set('plat', plat);
+  if (plng) ogQuery.set('plng', plng);
+  if (ashDir) ogQuery.set('ashDir', ashDir);
+  if (ashBearing) ogQuery.set('ashBearing', ashBearing);
 
   if (!matchedHazard) {
-    for (const key of ['title', 'cat', 'catCode', 'sev', 'rad', 'hlat', 'hlng', 'lat', 'lng', 'bearing', 'esc', 'walk', 'krb']) {
+    for (const key of ['title', 'cat', 'catCode', 'sev', 'rad', 'hlat', 'hlng', 'lat', 'lng', 'krb']) {
       const val = firstParam(resolved, key);
       if (val) ogQuery.set(key, val);
     }
@@ -59,7 +73,7 @@ export async function generateMetadata({
   if (locationLabel) pageQuery.set('loc', locationLabel);
   if (status) pageQuery.set('s', status);
   if (distance) pageQuery.set('d', distance);
-  if (direction) pageQuery.set('dir', direction);
+  if (direction && direction !== 'Luar Radius') pageQuery.set('dir', direction);
   const canonicalUrl = pageQuery.toString()
     ? `${baseOrigin}/laporan?${pageQuery.toString()}`
     : `${baseOrigin}/laporan`;
@@ -71,7 +85,9 @@ export async function generateMetadata({
       ? `Arah Abu VONA: ${matchedHazard.ashPlume.directionLabelId}${
           matchedHazard.ashPlume.ashHeightAsl ? ` (${matchedHazard.ashPlume.ashHeightAsl} mdpl)` : ''
         }`
-      : null;
+      : ashDir
+        ? `Arah Abu VONA: ${ashDir}`
+        : null;
 
   const descriptionParts = [
     locationLabel ? `Titik Pantau: ${locationLabel}` : null,
@@ -79,7 +95,9 @@ export async function generateMetadata({
     ashSummary,
     `Status Lokasi: ${status}`,
     distance ? `Jarak: ${distance} km` : null,
-    direction ? `Arah Aman: ${direction}` : null,
+    direction && direction !== 'Luar Radius'
+      ? `Arah Keluar: ${direction}${escapeKm ? ` (±${escapeKm} km)` : ''}`
+      : null,
   ].filter(Boolean);
   const description = descriptionParts.join(' • ');
 
@@ -98,7 +116,7 @@ export async function generateMetadata({
           width: 1080,
           height: 1080,
           type: 'image/png',
-          alt: `Peta Zona Aman — ${title}`,
+          alt: `Peta Batas Zona Bahaya — ${title}`,
         },
       ],
     },
