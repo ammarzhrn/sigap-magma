@@ -1,5 +1,6 @@
 'use client';
 
+import { resolveBrowserLocation, type GeolocationFailure } from "@/lib/geolocation";
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Check, Info, ShieldAlert, X, type LucideIcon } from 'lucide-react';
@@ -290,19 +291,13 @@ export default function HomePage() {
     }
 
     const trySilentGeolocation = () => {
-      if (!('geolocation' in navigator)) {
-        if (sharedHazardId) setUserCoords(DEFAULT_LOCATION.coordinates);
-        return;
-      }
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setUserCoords([pos.coords.longitude, pos.coords.latitude]);
-        },
-        () => {
+      void resolveBrowserLocation({ preferFastCoarse: true })
+        .then((coords) => {
+          setUserCoords(coords);
+        })
+        .catch(() => {
           if (sharedHazardId) setUserCoords(DEFAULT_LOCATION.coordinates);
-        },
-        { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 },
-      );
+        });
     };
 
     if (savedPref?.mode === 'GRANTED') {
@@ -522,26 +517,27 @@ export default function HomePage() {
       setIsPermissionModalOpen(true);
       return;
     }
-    if (!('geolocation' in navigator)) {
-      if (userCoords) handleFocusLocation(userCoords);
-      showToast('Browser tidak mendukung GPS. Menampilkan lokasi tersimpan.', 'info');
-      return;
-    }
     setIsLocatingUser(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const coords: LngLat = [pos.coords.longitude, pos.coords.latitude];
+    void resolveBrowserLocation()
+      .then((coords) => {
         setUserCoords(coords);
         handleFocusLocation(coords);
         setIsLocatingUser(false);
-      },
-      () => {
+      })
+      .catch((err: unknown) => {
         setIsLocatingUser(false);
-        if (userCoords) handleFocusLocation(userCoords);
-        setIsPermissionModalOpen(true);
-      },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 },
-    );
+        const failure = err as Partial<GeolocationFailure>;
+        if (failure.isPermissionDenied) {
+          setIsPermissionModalOpen(true);
+          return;
+        }
+        if (userCoords) {
+          handleFocusLocation(userCoords);
+          showToast('Sinyal lokasi sedang lemah. Menampilkan posisi terakhir Anda.', 'info');
+        } else {
+          setIsPermissionModalOpen(true);
+        }
+      });
   }, [handleFocusLocation, showToast, userCoords]);
 
   const handleOpenEducationFromTopBar = useCallback((): void => {

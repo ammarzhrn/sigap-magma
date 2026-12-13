@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { LoaderCircle, Lock, MapPin, ShieldCheck } from 'lucide-react';
 import type { LngLat } from '@/types/hazard';
+import { resolveBrowserLocation, type GeolocationFailure } from '@/lib/geolocation';
 
 /** Bandung, standar GeoJSON [lng, lat]. */
 export const DEFAULT_LOCATION: { label: string; coordinates: LngLat } = {
@@ -23,19 +24,6 @@ const RADAR_RINGS: ReadonlyArray<{ delay: string }> = [
   { delay: '0.8s' },
   { delay: '1.6s' },
 ];
-
-function describeGeolocationError(error: GeolocationPositionError): string {
-  switch (error.code) {
-    case error.PERMISSION_DENIED:
-      return 'Izin lokasi ditolak. Aktifkan izin lokasi di pengaturan browser, atau gunakan lokasi default.';
-    case error.POSITION_UNAVAILABLE:
-      return 'Posisi Anda belum bisa ditentukan. Pastikan GPS atau layanan lokasi menyala, lalu coba lagi.';
-    case error.TIMEOUT:
-      return 'Pencarian lokasi terlalu lama. Coba lagi atau gunakan lokasi default.';
-    default:
-      return 'Terjadi kendala saat membaca lokasi. Coba lagi atau gunakan lokasi default.';
-  }
-}
 
 function ModalContent({
   onLocationGranted,
@@ -60,42 +48,23 @@ function ModalContent({
   const handleActivate = (): void => {
     if (isLoading) return;
     setErrorMessage(null);
-
-    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
-      setErrorMessage('Browser ini tidak mendukung layanan lokasi. Gunakan lokasi default.');
-      return;
-    }
-
     setIsLoading(true);
 
-    const handleSuccess = (position: GeolocationPosition): void => {
-      if (!isMountedRef.current) return;
-      setIsLoading(false);
-      onLocationGranted([position.coords.longitude, position.coords.latitude]);
-    };
-
-    const handleFinalError = (error: GeolocationPositionError): void => {
-      if (!isMountedRef.current) return;
-      setIsLoading(false);
-      setErrorMessage(describeGeolocationError(error));
-    };
-
-    // Tahap 1: Akurasi tinggi (GPS mobile), fallback ke Tahap 2 (Wi-Fi/network desktop)
-    navigator.geolocation.getCurrentPosition(
-      handleSuccess,
-      (firstError) => {
-        if (firstError.code === firstError.PERMISSION_DENIED) {
-          handleFinalError(firstError);
-          return;
-        }
-        navigator.geolocation.getCurrentPosition(
-          handleSuccess,
-          handleFinalError,
-          { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
+    void resolveBrowserLocation()
+      .then((coords) => {
+        if (!isMountedRef.current) return;
+        setIsLoading(false);
+        onLocationGranted(coords);
+      })
+      .catch((err: unknown) => {
+        if (!isMountedRef.current) return;
+        setIsLoading(false);
+        const failure = err as Partial<GeolocationFailure>;
+        setErrorMessage(
+          failure.message ??
+            'Terjadi kendala saat membaca lokasi. Coba lagi atau gunakan lokasi default.',
         );
-      },
-      { enableHighAccuracy: true, timeout: 5000, maximumAge: 15000 },
-    );
+      });
   };
 
   return (

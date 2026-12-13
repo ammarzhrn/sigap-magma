@@ -94,7 +94,7 @@ export function TopBar({
 
   return (
     <header className="sigap-topbar p-2 sm:p-4">
-      <div className="mx-auto flex max-w-[1600px] flex-col">
+      <div className="flex w-full flex-col">
         {/* Baris utama: sejajar vertikal (items-center) antara toggle kiri & tombol kanan */}
         <div ref={topRowRef} className="flex w-full items-center justify-between gap-2">
           {/* Pill status lokasi - tampil di desktop saja */}
