@@ -27,7 +27,7 @@ function resolvePublicSiteUrl(): string {
 
 export const metadata: Metadata = {
   metadataBase: new URL(resolvePublicSiteUrl()),
-  title: "SIGAP MAGMA — Peta Kebencanaan & Analisis Zona Aman",
+  title: "SIGAP MAGMA — Peta Kebencanaan & Mitigasi Geologi",
   description:
     "Sistem informasi geospasial kebencanaan untuk warga. Lakukan pelaporan hazard langsung dari lapangan.",
   manifest: "/manifest.json",

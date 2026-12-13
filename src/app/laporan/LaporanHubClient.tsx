@@ -172,7 +172,7 @@ export function LaporanHubClient({
                 </h2>
                 <p className="text-xs text-slate-600 sm:text-sm">
                   {selectedDistance ? `Jarak terukur: ${selectedDistance} km` : 'Pantauan resmi PVMBG'}
-                  {selectedDirection ? ` · Arah zona aman: ${selectedDirection}` : ''}
+                  {selectedDirection && selectedDirection !== 'Luar Radius' ? ` · Arah menjauh: ${selectedDirection}` : ''}
                 </p>
               </div>
               <a

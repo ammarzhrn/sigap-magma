@@ -76,6 +76,19 @@ function parseCoord(raw: string | null | undefined, fallback: number, min: numbe
   return n;
 }
 
+function compassToBearingDeg(label: string): number {
+  const lower = label.toLowerCase();
+  if (lower.includes('timur laut')) return 45;
+  if (lower.includes('tenggara')) return 135;
+  if (lower.includes('barat daya')) return 225;
+  if (lower.includes('barat laut')) return 315;
+  if (lower.includes('utara')) return 0;
+  if (lower.includes('timur')) return 90;
+  if (lower.includes('selatan')) return 180;
+  if (lower.includes('barat')) return 270;
+  return 45;
+}
+
 function latLngToTileFraction(lat: number, lng: number, zoom: number): { tx: number; ty: number } {
   const n = 2 ** zoom;
   const latRad = (lat * Math.PI) / 180;
@@ -212,7 +225,7 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
 
   const title = clampText(
     matchedHazard?.title ?? searchParams.get('title'),
-    'Pemantauan Zona Aman Kebencanaan',
+    'Pemantauan Batas Zona Bahaya',
     64,
   );
   const category = clampText(
@@ -234,9 +247,13 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
   });
 
   const distanceKm = clampText(searchParams.get('d') ?? searchParams.get('dist'), '', 12);
-  const direction = clampText(searchParams.get('dir'), 'Luar Radius', 22);
+  const rawDirection = clampText(searchParams.get('dir'), '', 22);
   const escapeKm = clampText(searchParams.get('esc'), '', 12);
   const walkMin = clampText(searchParams.get('walk'), '', 8);
+
+  const isInsideDanger = Boolean(
+    rawDirection && rawDirection !== 'Luar Radius' && userStatus !== 'AMAN',
+  );
 
   const hazardLat = matchedHazard
     ? matchedHazard.coordinates[1]
@@ -245,12 +262,13 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
     ? matchedHazard.coordinates[0]
     : parseCoord(searchParams.get('hlng'), 107.6191, -180, 180);
 
-  const safeLat = parseCoord(searchParams.get('lat'), hazardLat, -90, 90);
-  const safeLng = parseCoord(searchParams.get('lng'), hazardLng, -180, 180);
-
-  const bearingDeg = Number.parseFloat(searchParams.get('bearing') ?? '45');
-  const validBearing = Number.isFinite(bearingDeg) ? bearingDeg : 45;
-  const bearingRad = ((validBearing - 90) * Math.PI) / 180;
+  const bearingDegRaw = Number.parseFloat(searchParams.get('bearing') ?? 'NaN');
+  const escapeBearingDeg = Number.isFinite(bearingDegRaw)
+    ? bearingDegRaw
+    : rawDirection
+      ? compassToBearingDeg(rawDirection)
+      : 45;
+  const escapeBearingRad = ((escapeBearingDeg - 90) * Math.PI) / 180;
 
   const ashPlume = matchedHazard?.category === 'GUNUNG_API' ? matchedHazard.ashPlume : undefined;
   const ashDirLabel = ashPlume?.directionLabelId ?? clampText(searchParams.get('ashDir'), '', 36);
@@ -259,7 +277,6 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
   const ashHeightAsl = ashPlume?.ashHeightAsl;
   const hasAshVector = Boolean(ashDirLabel) && Number.isFinite(ashBearingDeg);
 
-  // Ukuran 1080x1080 (1:1 tinggi & lebar penuh di layar HP WhatsApp)
   const cardW = 1080;
   const mapW = 1080;
   const mapH = 550;
@@ -272,7 +289,6 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
   const zoom = Math.max(7, Math.min(14, Math.floor(Number.isFinite(rawZoom) ? rawZoom : 11)));
   const mpp = metersPerPixel(hazardLat, zoom);
 
-  const viewCenterTile = latLngToTileFraction(hazardLat, hazardLng, zoom);
   const hx = Math.round(mapW / 2);
   const hy = Math.round(mapH / 2);
 
@@ -290,24 +306,13 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
   const ashTipX = Math.round(hx + ashReachR * Math.cos(ashAxisRad));
   const ashTipY = Math.round(hy + ashReachR * Math.sin(ashAxisRad));
 
-  const hasDistinctSafePin =
-    Math.abs(safeLat - hazardLat) > 0.0005 || Math.abs(safeLng - hazardLng) > 0.0005;
-
-  let targetX = Math.round(hx + (dangerR + 28) * Math.cos(bearingRad));
-  let targetY = Math.round(hy + (dangerR + 28) * Math.sin(bearingRad));
-
-  if (hasDistinctSafePin) {
-    const sTile = latLngToTileFraction(safeLat, safeLng, zoom);
-    const dx = (sTile.tx - viewCenterTile.tx) * 256;
-    const dy = (sTile.ty - viewCenterTile.ty) * 256;
-    targetX = Math.max(54, Math.min(mapW - 54, Math.round(mapW / 2 + dx)));
-    targetY = Math.max(74, Math.min(mapH - 74, Math.round(mapH / 2 + dy)));
-  }
+  // Vektor menjauh keluar batas bahaya (hanya dirender jika lokasi berada di dalam radius bahaya)
+  const exitX = Math.round(hx + (dangerR + 18) * Math.cos(escapeBearingRad));
+  const exitY = Math.round(hy + (dangerR + 18) * Math.sin(escapeBearingRad));
 
   const tiles = await fetchBasemapTiles(hazardLat, hazardLng, zoom, mapW, mapH);
   const sevTheme = SEVERITY_PALETTE[severity];
   const statusTheme = SEVERITY_PALETTE[userStatus];
-
   const sourceLabel = matchedHazard?.source === 'MAGMA_API' ? 'PVMBG' : (matchedHazard?.source ?? 'PVMBG');
 
   return new ImageResponse(
@@ -323,7 +328,7 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
           fontFamily: 'sans-serif',
         }}
       >
-        {/* Bagian Atas (1080x550): Peta Penuh + Radius + Sektor Arah Abu VONA */}
+        {/* Bagian Atas (1080x550): Peta + Batas Zona Bahaya 360° + Sektor Arah Abu VONA */}
         <div
           style={{
             width: `${mapW}px`,
@@ -359,7 +364,7 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
             viewBox={`0 0 ${mapW} ${mapH}`}
             style={{ position: 'absolute', left: 0, top: 0 }}
           >
-            {/* Cincin Zona Aman (+3 km) */}
+            {/* Cincin Batas Luar Zona Bahaya (+3 km) */}
             <circle
               cx={hx}
               cy={hy}
@@ -423,27 +428,29 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
               strokeWidth="4.5"
             />
 
-            {/* Garis Evakuasi ke Titik Aman */}
-            <line
-              x1={hx}
-              y1={hy}
-              x2={targetX}
-              y2={targetY}
-              stroke="#15803d"
-              strokeWidth="4.5"
-              strokeDasharray="11 7"
-            />
-
-            {/* Pin Titik Aman / Lokasi Terpantau */}
-            <circle
-              cx={targetX}
-              cy={targetY}
-              r="20"
-              fill={userStatus === 'AMAN' ? '#16a34a' : '#2563eb'}
-              stroke="#ffffff"
-              strokeWidth="4.5"
-            />
-            <circle cx={targetX} cy={targetY} r="7" fill="#ffffff" />
+            {/* Vektor Menjauh (hanya ditampilkan jika lokasi berada di dalam zona bahaya) */}
+            {isInsideDanger ? (
+              <>
+                <line
+                  x1={hx}
+                  y1={hy}
+                  x2={exitX}
+                  y2={exitY}
+                  stroke="#15803d"
+                  strokeWidth="5"
+                  strokeDasharray="10 6"
+                />
+                <circle
+                  cx={exitX}
+                  cy={exitY}
+                  r="16"
+                  fill="#15803d"
+                  stroke="#ffffff"
+                  strokeWidth="4"
+                />
+                <circle cx={exitX} cy={exitY} r="5" fill="#ffffff" />
+              </>
+            ) : null}
 
             {/* Pin Pusat Bencana */}
             <circle cx={hx} cy={hy} r="30" fill={sevTheme.fill} stroke="#ffffff" strokeWidth="2.5" />
@@ -505,7 +512,9 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
                   backgroundColor: '#22c55e',
                 }}
               />
-              <span style={{ color: '#bbf7d0', fontWeight: 700 }}>Zona Aman (+3 km)</span>
+              <span style={{ color: '#bbf7d0', fontWeight: 700 }}>
+                Batas Luar Bahaya (+3 km)
+              </span>
             </div>
           </div>
 
@@ -715,7 +724,7 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
                 </span>
               </div>
 
-              {/* Kartu 4: Arah Zona Aman Terdekat */}
+              {/* Kartu 4: Arah Menjauh / Status Perimeter */}
               <div
                 style={{
                   flex: 1,
@@ -729,12 +738,14 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
                 }}
               >
                 <span style={{ fontSize: '17px', fontWeight: 600, color: '#94a3b8' }}>
-                  Arah Zona Aman Terdekat
+                  {isInsideDanger ? 'Arah Menjauh Terdekat' : 'Status Perimeter Bahaya'}
                 </span>
                 <span style={{ fontSize: '26px', fontWeight: 800, color: '#4ade80' }}>
-                  {escapeKm
-                    ? `${direction} • ${escapeKm} km${walkMin ? ` (~${walkMin} mnt)` : ''}`
-                    : direction}
+                  {isInsideDanger
+                    ? escapeKm
+                      ? `${rawDirection} • ±${escapeKm} km${walkMin ? ` (~${walkMin} mnt)` : ''}`
+                      : rawDirection
+                    : 'Di Luar Batas Bahaya'}
                 </span>
               </div>
             </div>

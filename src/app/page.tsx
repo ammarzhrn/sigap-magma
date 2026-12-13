@@ -486,7 +486,7 @@ export default function HomePage() {
         setSafeZoneFocusNonce((prev) => prev + 1);
       }
       showToast(
-        visible ? 'Areal Zona Aman dan arah evakuasi ditampilkan.' : 'Areal Zona Aman disembunyikan.',
+        visible ? 'Batas zona bahaya & vektor menjauh ditampilkan.' : 'Batas zona bahaya disembunyikan.',
         visible ? 'success' : 'info',
       );
     },
