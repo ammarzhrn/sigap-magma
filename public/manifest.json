@@ -1,4 +1,6 @@
 {
+  "id": "/",
+  "scope": "/",
   "name": "SIGAP MAGMA - Peta Kebencanaan & Analisis Zona Aman",
   "short_name": "SIGAP MAGMA",
   "description": "Sistem informasi geospasial kebencanaan untuk warga. Lakukan pelaporan hazard langsung dari lapangan.",

@@ -1095,6 +1095,10 @@ export interface FloatingCardProps {
   onSetPickedCoords?: (coords: LngLat) => void;
   onClearPickedLocation?: () => void;
   isLoading?: boolean;
+  /** True saat mode pemilihan titik asal/tujuan rute di peta sedang aktif. */
+  isRoutePicking?: boolean;
+  /** Buka panel analisis bahaya rute. */
+  onOpenRoutePanel?: () => void;
   /** False jika pengambilan data terbaru gagal; indikator berubah menjadi abu-abu. */
   isLive?: boolean;
   /** Timestamp ISO data terakhir untuk ditampilkan saat mode offline/cache aktif. */
@@ -1163,6 +1167,8 @@ export function FloatingCard({
   onSetPickedCoords,
   onClearPickedLocation,
   isLoading = false,
+  isRoutePicking = false,
+  onOpenRoutePanel,
   isLive = true,
   lastUpdatedAt = null,
 }: FloatingCardProps) {
@@ -1870,7 +1876,7 @@ export function FloatingCard({
         ref={cardRef}
         aria-label="Ringkasan kebencanaan dan keamanan lokasi"
         className={`${
-          (isSimulationActive || isMobilePickDockActive) ? 'hidden md:flex' : 'flex'
+          (isSimulationActive || isMobilePickDockActive || isRoutePicking) ? 'hidden md:flex' : 'flex'
         } fixed inset-x-2 bottom-2 z-[450] max-h-[74dvh] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-2xl backdrop-blur-xl [@media(display-mode:standalone)]:bottom-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)-0.65rem))] md:inset-x-auto md:bottom-4 md:left-4 md:top-24 md:max-h-none md:w-[404px]`}
       >
         {/* ---------- Header: Status Context Strip + Subjek Bencana Utama ---------- */}
@@ -2206,6 +2212,25 @@ export function FloatingCard({
                   ? 'Sembunyikan Batas Zona Bahaya'
                   : 'Tampilkan Batas Zona Bahaya & Arah Menjauh'}
               </button>
+
+              {onOpenRoutePanel ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (
+                      typeof window !== 'undefined' &&
+                      !window.matchMedia('(min-width: 768px)').matches
+                    ) {
+                      setIsExpanded(false);
+                    }
+                    onOpenRoutePanel();
+                  }}
+                  className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-sky-200 bg-sky-50/80 px-3 text-xs font-bold text-sky-900 transition-colors hover:bg-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                >
+                  <ArrowRight className="h-4 w-4 shrink-0 text-sky-600" aria-hidden="true" />
+                  Cek Bahaya Rute Perjalanan
+                </button>
+              ) : null}
 
               {activeHazard.category === 'GUNUNG_API' && activeHazard.ashPlume ? (() => {
                 const ashAnalysis = buildAshPlumeAnalysis(activeHazard, userCoords);

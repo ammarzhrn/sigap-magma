@@ -1,6 +1,6 @@
 'use client';
 
-import { Download, X } from 'lucide-react';
+import { Download, Smartphone, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 const PWA_INSTALL_DISMISSED_KEY = 'sigap-magma:pwa-install-dismissed:v1';
@@ -11,108 +11,160 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-export function PWAInstallPrompt() {
+interface PWAInstallPromptProps {
+  variant?: 'topbar' | 'menu-item';
+  onActionComplete?: () => void;
+}
+
+function detectStandalone(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone)
+  );
+}
+
+function detectIOS(): boolean {
+  if (typeof window === 'undefined') return false;
+  return /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase());
+}
+
+function readDismissedFlag(): boolean {
+  try {
+    return window.localStorage.getItem(PWA_INSTALL_DISMISSED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function writeDismissedFlag(): void {
+  try {
+    window.localStorage.setItem(PWA_INSTALL_DISMISSED_KEY, 'true');
+  } catch {
+    /* abaikan jika storage diblokir */
+  }
+}
+
+export function PWAInstallPrompt({
+  variant = 'topbar',
+  onActionComplete,
+}: PWAInstallPromptProps) {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showToast, setShowToast] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
 
   useEffect(() => {
-    // Deteksi standalone mode
-    const checkStandalone = () => {
-      const isStandaloneMode =
-        window.matchMedia('(display-mode: standalone)').matches ||
-        (window.navigator as any).standalone === true;
-      setIsStandalone(isStandaloneMode);
+    const standalone = detectStandalone();
+    const ios = detectIOS();
+    setIsStandalone(standalone);
+    setIsIOS(ios);
+
+    if (standalone) return;
+
+    const isDismissed = readDismissedFlag();
+    const isDesktop = window.matchMedia('(min-width: 768px)').matches;
+    let dismissTimer: number | undefined;
+
+    const scheduleAutoDismiss = () => {
+      if (dismissTimer) window.clearTimeout(dismissTimer);
+      dismissTimer = window.setTimeout(() => {
+        setShowToast(false);
+      }, TOAST_AUTO_DISMISS_MS);
     };
 
-    checkStandalone();
-
-    // Deteksi iOS
-    const userAgent = window.navigator.userAgent.toLowerCase();
-    const isIOSDevice = /iphone|ipad|ipod/.test(userAgent);
-    setIsIOS(isIOSDevice);
-
-    // Jika sudah standalone, jangan tampilkan apapun
-    if (window.matchMedia('(display-mode: standalone)').matches || (window.navigator as any).standalone) {
-      return;
-    }
-
-    // Cek apakah user sudah dismiss toast
-    const isDismissed = localStorage.getItem(PWA_INSTALL_DISMISSED_KEY) === 'true';
-
-    // Cek apakah di desktop browser (> 768px)
-    const isDesktop = window.matchMedia('(min-width: 768px)').matches;
-
-    // Handler untuk Android/Desktop Chromium
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
-      
-      // Tampilkan toast hanya jika belum pernah di-dismiss dan BUKAN di desktop
-      if (!isDismissed && !isDesktop) {
+
+      if (variant === 'topbar' && !isDismissed && !isDesktop) {
         setShowToast(true);
-        // Auto-dismiss setelah 8 detik
-        setTimeout(() => {
-          setShowToast(false);
-        }, TOAST_AUTO_DISMISS_MS);
+        scheduleAutoDismiss();
       }
     };
 
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    const handleAppInstalled = () => {
+      setDeferredPrompt(null);
+      setShowToast(false);
+      setIsStandalone(true);
+    };
 
-    // Untuk iOS, tampilkan toast jika belum dismiss dan BUKAN di desktop
-    if (isIOSDevice && !isDismissed && !isDesktop) {
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+
+    if (variant === 'topbar' && ios && !isDismissed && !isDesktop) {
       setShowToast(true);
-      setTimeout(() => {
-        setShowToast(false);
-      }, TOAST_AUTO_DISMISS_MS);
+      scheduleAutoDismiss();
     }
 
     return () => {
+      if (dismissTimer) window.clearTimeout(dismissTimer);
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
     };
-  }, []);
+  }, [variant]);
 
   const handleInstallClick = async () => {
-    if (!deferredPrompt) return;
+    if (deferredPrompt) {
+      await deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') {
+        setDeferredPrompt(null);
+        setShowToast(false);
+      }
+      onActionComplete?.();
+      return;
+    }
 
-    await deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-
-    if (outcome === 'accepted') {
-      setDeferredPrompt(null);
-      setShowToast(false);
+    if (isIOS) {
+      setShowToast(true);
+      onActionComplete?.();
     }
   };
 
   const handleDismissToast = () => {
     setShowToast(false);
-    localStorage.setItem(PWA_INSTALL_DISMISSED_KEY, 'true');
+    writeDismissedFlag();
   };
 
-  // Jangan render apapun jika sudah dalam mode standalone
   if (isStandalone) {
     return null;
   }
 
+  if (variant === 'menu-item') {
+    if (!deferredPrompt && !isIOS) return null;
+    return (
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => void handleInstallClick()}
+        className="mt-1 flex w-full items-center gap-2 rounded-xl bg-sky-50/90 px-3 py-2.5 text-left text-sm font-semibold text-sky-800 transition-colors hover:bg-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+      >
+        {deferredPrompt ? (
+          <Download className="h-4 w-4 shrink-0 text-sky-600" aria-hidden="true" />
+        ) : (
+          <Smartphone className="h-4 w-4 shrink-0 text-sky-600" aria-hidden="true" />
+        )}
+        <span>{deferredPrompt ? 'Install Aplikasi' : 'Pasang ke Layar Utama'}</span>
+      </button>
+    );
+  }
+
   return (
     <>
-      {/* Chip kecil di TopBar - hanya tampil untuk Android/Chromium yang support beforeinstallprompt */}
-      {deferredPrompt && (
+      {deferredPrompt ? (
         <button
           type="button"
-          onClick={handleInstallClick}
+          onClick={() => void handleInstallClick()}
           className="flex h-10 items-center gap-1.5 rounded-full border border-sky-200/80 bg-sky-50/90 px-4 text-sm font-semibold text-sky-700 shadow-lg backdrop-blur-md transition-colors hover:bg-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
           aria-label="Install aplikasi ke home screen"
         >
           <Download className="h-4 w-4" aria-hidden="true" />
           Install App
         </button>
-      )}
+      ) : null}
 
-      {/* Toast ringan di bawah layar - tampil di kunjungan pertama */}
-      {showToast && (
+      {showToast ? (
         <div
           role="status"
           aria-live="polite"
@@ -126,13 +178,13 @@ export function PWAInstallPrompt() {
               <div className="flex-1 space-y-1">
                 <h3 className="text-sm font-bold text-slate-900">Install SIGAP MAGMA</h3>
                 {isIOS ? (
-                  <p className="text-xs text-slate-600">
-                    Tap tombol <strong>Share</strong> <span className="inline-block">⬆️</span> lalu pilih{' '}
-                    <strong>Add to Home Screen</strong>
+                  <p className="text-xs leading-relaxed text-slate-600">
+                    Ketuk tombol <strong>Bagikan (Share)</strong> di Safari lalu pilih{' '}
+                    <strong>Tambah ke Layar Utama (Add to Home Screen)</strong>.
                   </p>
                 ) : (
-                  <p className="text-xs text-slate-600">
-                    Install aplikasi untuk akses cepat dan notifikasi bencana real-time
+                  <p className="text-xs leading-relaxed text-slate-600">
+                    Pasang aplikasi ke layar utama untuk akses cepat &amp; mode luring bencana.
                   </p>
                 )}
               </div>
@@ -145,18 +197,18 @@ export function PWAInstallPrompt() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            {deferredPrompt && (
+            {deferredPrompt ? (
               <button
                 type="button"
-                onClick={handleInstallClick}
+                onClick={() => void handleInstallClick()}
                 className="mt-3 w-full rounded-full bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
               >
                 Install Sekarang
               </button>
-            )}
+            ) : null}
           </div>
         </div>
-      )}
+      ) : null}
     </>
   );
 }

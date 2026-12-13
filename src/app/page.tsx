@@ -930,14 +930,18 @@ export default function HomePage() {
     setIsRouteLoading(false);
   };
 
+  const [isRoutePanelOpen, setIsRoutePanelOpen] = useState(false);
+
   const handleStartRoutePick = (target: RoutePickTarget): void => {
     setIsPickingLocation(false);
     setRouteError(null);
+    setIsRoutePanelOpen(true);
     setRoutePickTarget(target);
   };
 
   const handleCancelRoutePick = (): void => {
     setRoutePickTarget(null);
+    setIsRoutePanelOpen(true);
   };
 
   const handlePickRouteEndpoint = (coordinates: LngLat): void => {
@@ -949,6 +953,27 @@ export default function HomePage() {
       source: 'PICKED',
     });
     setRoutePickTarget(null);
+    setIsRoutePanelOpen(true);
+  };
+
+  const handleSwapRouteEndpoints = (): void => {
+    routeRequestIdRef.current += 1;
+    const prevOrigin = routeOrigin;
+    const prevDestination = routeDestination;
+    setRouteOrigin(prevDestination);
+    setRouteDestination(prevOrigin);
+    setRouteCalculation(null);
+    setRouteError(null);
+    setIsRouteLoading(false);
+  };
+
+  const handleResetAllRoute = (): void => {
+    routeRequestIdRef.current += 1;
+    setRouteOrigin(null);
+    setRouteDestination(null);
+    setRouteCalculation(null);
+    setRouteError(null);
+    setIsRouteLoading(false);
   };
 
   const handleSelectWatchlistRouteEndpoint = (
@@ -1138,6 +1163,8 @@ export default function HomePage() {
         externalSelectedWatchlistId={externalWatchlistId}
         onActiveReferenceCoordsChange={setActiveReferenceCoords}
         isLoading={isLoading}
+        isRoutePicking={Boolean(routePickTarget)}
+        onOpenRoutePanel={() => setIsRoutePanelOpen(true)}
       />
 
       <RouteHazardPanel
@@ -1165,10 +1192,14 @@ export default function HomePage() {
         isRouting={isRouteLoading}
         error={routeError ?? routeAnalysisResult.error}
         watchlist={watchlist}
+        isOpen={isRoutePanelOpen}
+        onOpenChange={setIsRoutePanelOpen}
         onStartPick={handleStartRoutePick}
         onUseMyLocationAsOrigin={handleUseMyLocationAsOrigin}
         onSelectWatchlistEndpoint={handleSelectWatchlistRouteEndpoint}
         onClearEndpoint={(target) => handleSetRouteEndpoint(target, null)}
+        onSwapEndpoints={handleSwapRouteEndpoints}
+        onResetAll={handleResetAllRoute}
         onCalculate={() => void handleCalculateRoute()}
         onClearRoute={handleClearRouteResult}
       />

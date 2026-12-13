@@ -4,7 +4,7 @@
  * serta pembaruan instan saat rilis baru tersedia.
  */
 
-const CACHE_VERSION = 'v2.2.0';
+const CACHE_VERSION = 'v2.3.0';
 const STATIC_CACHE = `sigap-magma-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `sigap-magma-runtime-${CACHE_VERSION}`;
 const TILE_CACHE = `sigap-magma-tiles-${CACHE_VERSION}`;

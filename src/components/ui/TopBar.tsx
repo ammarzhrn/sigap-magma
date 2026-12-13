@@ -233,7 +233,6 @@ export function TopBar({
               </button>
             ) : (
               <>
-                <PWAInstallPrompt />
                 <button
                   type="button"
                   aria-expanded={isMobileMenuOpen}
@@ -293,6 +292,11 @@ export function TopBar({
                       <BookOpen className="h-4 w-4 shrink-0 text-slate-600" aria-hidden="true" />
                       Edukasi
                     </button>
+
+                    <PWAInstallPrompt
+                      variant="menu-item"
+                      onActionComplete={() => setIsMobileMenuOpen(false)}
+                    />
                   </div>
                 ) : null}
               </>

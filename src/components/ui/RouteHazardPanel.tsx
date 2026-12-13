@@ -1,6 +1,17 @@
 'use client';
 
 import { useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowUpDown,
+  CheckCircle2,
+  Compass,
+  LocateFixed,
+  MapPin,
+  RotateCcw,
+  Route,
+  X,
+} from 'lucide-react';
 import type { RoutePickTarget } from '@/components/map/MapView';
 import type {
   HazardsApiResponse,
@@ -34,10 +45,14 @@ interface RouteHazardPanelProps {
   isSimulationActive: boolean;
   error: string | null;
   watchlist: WatchlistItem[];
+  isOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
   onStartPick: (target: RoutePickTarget) => void;
   onUseMyLocationAsOrigin: () => void;
   onSelectWatchlistEndpoint: (target: RoutePickTarget, item: WatchlistItem) => void;
   onClearEndpoint: (target: RoutePickTarget) => void;
+  onSwapEndpoints?: () => void;
+  onResetAll?: () => void;
   onCalculate: () => void;
   onClearRoute: () => void;
 }
@@ -83,14 +98,28 @@ export function RouteHazardPanel({
   isSimulationActive,
   error,
   watchlist,
+  isOpen: controlledIsOpen,
+  onOpenChange,
   onStartPick,
   onUseMyLocationAsOrigin,
   onSelectWatchlistEndpoint,
   onClearEndpoint,
+  onSwapEndpoints,
+  onResetAll,
   onCalculate,
   onClearRoute,
 }: RouteHazardPanelProps) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [internalIsOpen, setInternalIsOpen] = useState(false);
+  const isOpen = controlledIsOpen ?? internalIsOpen;
+  const setIsOpen = (next: boolean) => {
+    setInternalIsOpen(next);
+    onOpenChange?.(next);
+  };
+
+  // Sembunyikan panel sementara saat mode pilih titik peta aktif agar peta terbuka penuh
+  if (routePickTarget) {
+    return null;
+  }
 
   const formattedUpdatedAt =
     lastUpdatedAt && Number.isFinite(Date.parse(lastUpdatedAt))
@@ -107,62 +136,108 @@ export function RouteHazardPanel({
       origin.coordinates[1] === destination.coordinates[1]
     );
 
+  const hasAnyRouteState = Boolean(origin || destination || routeAnalysis || error);
+
   const endpointRows: {
     target: RoutePickTarget;
     title: string;
+    dotColor: string;
     endpoint: RouteEndpoint | null;
   }[] = [
-    { target: 'ORIGIN', title: 'Titik asal', endpoint: origin },
-    { target: 'DESTINATION', title: 'Titik tujuan', endpoint: destination },
+    { target: 'ORIGIN', title: 'Titik asal', dotColor: 'bg-emerald-600', endpoint: origin },
+    { target: 'DESTINATION', title: 'Titik tujuan', dotColor: 'bg-rose-600', endpoint: destination },
   ];
+
+  const isStatusAlert =
+    routeAnalysis?.overallStatus === 'ADA_IRISAN_ZONA_BAHAYA' ||
+    routeAnalysis?.overallStatus === 'INDIKASI_KORIDOR_VONA';
 
   return (
     <>
-      {!isOpen ? (
+      {!isOpen && !isSimulationActive ? (
         <button
           type="button"
           onClick={() => setIsOpen(true)}
           aria-expanded={false}
           aria-label="Buka fitur cek bahaya rute"
-          className={`fixed right-3 z-[470] inline-flex min-h-11 items-center gap-2 rounded-full border border-slate-200/80 bg-white/95 px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-lg backdrop-blur-md transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 md:right-4 md:top-[calc(var(--sigap-topbar-bottom,68px)+0.5rem)] md:bottom-auto ${
-            isSimulationActive
-              ? 'bottom-[calc(env(safe-area-inset-bottom,0px)+14rem)] top-auto'
-              : 'bottom-[calc(env(safe-area-inset-bottom,0px)+1rem)] top-auto'
-          }`}
+          className="fixed right-3 top-[calc(var(--sigap-topbar-bottom,68px)+0.5rem)] z-[465] inline-flex h-10 items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/95 px-3.5 text-xs font-bold text-slate-800 shadow-lg backdrop-blur-md transition hover:bg-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 md:right-4 md:h-11 md:px-4 md:text-sm"
         >
-          <span aria-hidden="true">↗</span>
-          Cek Bahaya Rute
+          <Route className="h-4 w-4 text-sky-600" aria-hidden="true" />
+          <span>Cek Rute</span>
+          {routeAnalysis ? (
+            <span
+              className={`ml-0.5 h-2 w-2 rounded-full ${
+                isStatusAlert ? 'bg-amber-500' : 'bg-emerald-500'
+              }`}
+              aria-hidden="true"
+            />
+          ) : null}
         </button>
       ) : null}
 
       {isOpen ? (
         <section
           aria-label="Analisis bahaya sepanjang rute"
-          className="fixed inset-x-2 bottom-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] top-auto z-[470] flex max-h-[min(76dvh,680px)] w-auto flex-col overflow-hidden overscroll-contain rounded-2xl border border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom,0px)] shadow-2xl backdrop-blur-xl md:inset-x-auto md:right-4 md:top-[calc(var(--sigap-topbar-bottom,68px)+0.5rem)] md:bottom-auto md:max-h-[calc(100dvh-var(--sigap-topbar-bottom,68px)-1rem)] md:w-[23rem]"
+          className="fixed inset-x-2 bottom-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] top-auto z-[475] flex max-h-[min(78dvh,680px)] w-auto flex-col overflow-hidden overscroll-contain rounded-2xl border border-slate-200/90 bg-white/95 shadow-2xl backdrop-blur-xl md:inset-x-auto md:right-4 md:top-[calc(var(--sigap-topbar-bottom,68px)+0.5rem)] md:bottom-auto md:max-h-[calc(100dvh-var(--sigap-topbar-bottom,68px)-1rem)] md:w-[23.5rem]"
         >
-          <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
-            <div>
-              <h2 className="text-sm font-extrabold text-slate-900">Cek Bahaya Rute</h2>
-              <p className="mt-0.5 text-[11px] text-slate-500">
-                Analisis irisan rute dengan zona yang tersedia
-              </p>
+          <header className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200/90 bg-slate-50/70 px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
+                <Compass className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="truncate text-sm font-extrabold text-slate-900">Cek Bahaya Rute</h2>
+                <p className="truncate text-[11px] text-slate-500">
+                  Irisan jalur jalan dengan zona bahaya aktif
+                </p>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsOpen(false)}
-              aria-label="Tutup panel cek bahaya rute"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-lg text-slate-500 hover:bg-slate-100"
-            >
-              ×
-            </button>
+            <div className="flex shrink-0 items-center gap-1">
+              {origin && destination && onSwapEndpoints ? (
+                <button
+                  type="button"
+                  onClick={onSwapEndpoints}
+                  disabled={isRouting}
+                  title="Tukar titik asal dan tujuan"
+                  aria-label="Tukar titik asal dan tujuan"
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-800 disabled:opacity-40"
+                >
+                  <ArrowUpDown className="h-4 w-4" aria-hidden="true" />
+                </button>
+              ) : null}
+              {hasAnyRouteState && onResetAll ? (
+                <button
+                  type="button"
+                  onClick={onResetAll}
+                  disabled={isRouting}
+                  title="Reset semua titik & hasil rute"
+                  aria-label="Reset semua titik dan hasil rute"
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-800 disabled:opacity-40"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                aria-label="Tutup panel cek bahaya rute"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-800"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
           </header>
 
-          <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain touch-pan-y p-3.5 pb-[calc(env(safe-area-inset-bottom,0px)+0.875rem)]">
-            {endpointRows.map(({ target, title, endpoint }) => (
-              <div key={target} className="rounded-xl border border-slate-200 bg-white p-3">
+          <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain touch-pan-y p-3.5 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]">
+            {endpointRows.map(({ target, title, dotColor, endpoint }) => (
+              <div
+                key={target}
+                className="rounded-xl border border-slate-200/90 bg-white p-3 shadow-2xs"
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                    <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                      <span className={`h-2 w-2 rounded-full ${dotColor}`} aria-hidden="true" />
                       {title}
                     </p>
                     {endpoint ? (
@@ -172,10 +247,7 @@ export function RouteHazardPanel({
                         </p>
                         <p className="mt-0.5 font-mono text-[10px] text-slate-500">
                           {formatCoordinate(endpoint.coordinates[1])},{' '}
-                          {formatCoordinate(endpoint.coordinates[0])}
-                        </p>
-                        <p className="mt-1 text-[10px] text-slate-400">
-                          Sumber titik: {endpoint.source}
+                          {formatCoordinate(endpoint.coordinates[0])} · {endpoint.source}
                         </p>
                       </>
                     ) : (
@@ -187,20 +259,21 @@ export function RouteHazardPanel({
                       type="button"
                       onClick={() => onClearEndpoint(target)}
                       disabled={isRouting}
-                      className="shrink-0 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-100 disabled:opacity-40"
+                      className="shrink-0 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40"
                     >
                       Hapus
                     </button>
                   ) : null}
                 </div>
 
-                <div className="mt-2 flex flex-wrap gap-1.5">
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
                   <button
                     type="button"
                     onClick={() => onStartPick(target)}
                     disabled={isRouting}
-                    className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-2 text-[11px] font-bold text-blue-800 hover:bg-blue-100 disabled:opacity-40"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 transition hover:bg-sky-100 active:scale-95 disabled:opacity-40"
                   >
+                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                     Pilih di peta
                   </button>
                   {target === 'ORIGIN' ? (
@@ -208,8 +281,9 @@ export function RouteHazardPanel({
                       type="button"
                       onClick={onUseMyLocationAsOrigin}
                       disabled={!hasUserLocation || isRouting}
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-95 disabled:opacity-40"
                     >
+                      <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" />
                       Lokasi saya
                     </button>
                   ) : null}
@@ -218,15 +292,15 @@ export function RouteHazardPanel({
                 {watchlist.length > 0 ? (
                   <select
                     aria-label={`Pilih ${title.toLowerCase()} dari titik pantau`}
-                    defaultValue=""
+                    value=""
                     disabled={isRouting}
                     onChange={(event) => {
                       const item = watchlist.find((entry) => entry.id === event.target.value);
                       if (item) onSelectWatchlistEndpoint(target, item);
                     }}
-                    className="mt-2 min-h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 disabled:opacity-40"
+                    className="mt-2 min-h-9 w-full rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 text-xs font-medium text-slate-700 focus:border-sky-500 focus:bg-white focus:outline-none disabled:opacity-40"
                   >
-                    <option value="">Gunakan titik pantau keluarga…</option>
+                    <option value="">Gunakan titik pantau tersimpan…</option>
                     {watchlist.map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.label}
@@ -237,87 +311,103 @@ export function RouteHazardPanel({
               </div>
             ))}
 
-            {routePickTarget ? (
-              <p role="status" className="rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-800">
-                Mode pilih peta aktif untuk{' '}
-                {routePickTarget === 'ORIGIN' ? 'titik asal' : 'titik tujuan'}. Klik lokasi pada
-                peta atau tekan Batal pada banner.
-              </p>
-            ) : null}
-
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={onCalculate}
                 disabled={!canCalculate}
-                className="min-h-10 flex-1 rounded-xl bg-blue-700 px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+                className="min-h-11 flex-1 rounded-xl bg-sky-600 px-3.5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-sky-700 active:scale-98 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
               >
-                {isRouting ? 'Mencari rute…' : 'Analisis rute'}
+                {isRouting ? 'Menganalisis rute…' : 'Analisis Bahaya Rute'}
               </button>
-              <button
-                type="button"
-                onClick={onClearRoute}
-                disabled={!routeAnalysis && !error}
-                className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Hapus hasil
-              </button>
+              {routeAnalysis || error ? (
+                <button
+                  type="button"
+                  onClick={onClearRoute}
+                  className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Hapus hasil
+                </button>
+              ) : null}
             </div>
 
             {error ? (
-              <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs leading-relaxed text-red-800">
+              <p
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs leading-relaxed text-red-800"
+              >
                 {error}
               </p>
             ) : null}
 
             {routeAnalysis ? (
-              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <div>
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
-                    Hasil analisis
-                  </p>
-                  <p className="mt-1 text-sm font-extrabold text-slate-900">
-                    {formatStatus(routeAnalysis.overallStatus)}
-                  </p>
+              <div
+                className={`space-y-2.5 rounded-xl border p-3 ${
+                  isStatusAlert
+                    ? 'border-amber-300/90 bg-amber-50/60'
+                    : 'border-emerald-200/90 bg-emerald-50/50'
+                }`}
+              >
+                <div className="flex items-start gap-2">
+                  {isStatusAlert ? (
+                    <AlertTriangle
+                      className="mt-0.5 h-4 w-4 shrink-0 text-amber-600"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <CheckCircle2
+                      className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                      Hasil analisis
+                    </p>
+                    <p className="mt-0.5 text-sm font-extrabold text-slate-900">
+                      {formatStatus(routeAnalysis.overallStatus)}
+                    </p>
+                  </div>
                 </div>
 
                 {routeMeta && routeMeta.candidateCount > 0 ? (
-                  <p className="mb-2 text-[11px] font-medium text-slate-600">
+                  <p className="text-[11px] font-medium text-slate-600">
                     Rute terpilih: {routeMeta.selectedCandidateIndex + 1} dari{' '}
-                    {routeMeta.candidateCount} alternatif OSRM.
+                    {routeMeta.candidateCount} alternatif jalan OSRM.
                   </p>
                 ) : null}
+
                 {routeMeta?.allCandidatesImpacted ? (
-                  <p className="mb-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs font-semibold leading-relaxed text-amber-900">
+                  <p className="rounded-lg border border-amber-300 bg-amber-100/80 p-2.5 text-xs font-semibold leading-relaxed text-amber-950">
                     Semua alternatif rute yang diperiksa masih beririsan dengan zona bahaya.
-                    Rute terpilih merupakan opsi dengan hasil analisis relatif lebih baik,
-                    bukan rute yang dinyatakan aman.
+                    Rute terpilih merupakan opsi dengan paparan terendah, bukan rute aman resmi.
                   </p>
                 ) : null}
+
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="rounded-lg bg-white p-2">
+                  <div className="rounded-lg border border-slate-200/80 bg-white p-2">
                     <p className="text-[10px] text-slate-500">Jarak jalan</p>
-                    <p className="text-sm font-bold tabular-nums text-slate-900">
+                    <p className="text-sm font-extrabold tabular-nums text-slate-900">
                       {routeAnalysis.distanceKm.toFixed(1)} km
                     </p>
                   </div>
-                  <div className="rounded-lg bg-white p-2">
+                  <div className="rounded-lg border border-slate-200/80 bg-white p-2">
                     <p className="text-[10px] text-slate-500">Estimasi durasi</p>
-                    <p className="text-sm font-bold tabular-nums text-slate-900">
+                    <p className="text-sm font-extrabold tabular-nums text-slate-900">
                       {routeAnalysis.durationMinutes === null
                         ? '—'
                         : `${Math.round(routeAnalysis.durationMinutes)} menit`}
                     </p>
                   </div>
-                  <div className="rounded-lg bg-white p-2">
+                  <div className="rounded-lg border border-slate-200/80 bg-white p-2">
                     <p className="text-[10px] text-slate-500">Panjang irisan</p>
-                    <p className="text-sm font-bold tabular-nums text-slate-900">
+                    <p className="text-sm font-extrabold tabular-nums text-slate-900">
                       {routeAnalysis.totalFindingLengthKm.toFixed(2)} km
                     </p>
                   </div>
-                  <div className="rounded-lg bg-white p-2">
+                  <div className="rounded-lg border border-slate-200/80 bg-white p-2">
                     <p className="text-[10px] text-slate-500">Bencana terindikasi</p>
-                    <p className="text-sm font-bold tabular-nums text-slate-900">
+                    <p className="text-sm font-extrabold tabular-nums text-slate-900">
                       {routeAnalysis.hits.length}
                     </p>
                   </div>
@@ -326,7 +416,10 @@ export function RouteHazardPanel({
                 {routeAnalysis.hits.length > 0 ? (
                   <div className="space-y-2">
                     {routeAnalysis.hits.map((hit) => (
-                      <div key={hit.hazardId} className="rounded-lg border border-slate-200 bg-white p-2.5">
+                      <div
+                        key={hit.hazardId}
+                        className="rounded-lg border border-slate-200 bg-white p-2.5"
+                      >
                         <p className="text-xs font-bold text-slate-900">{hit.hazardTitle}</p>
                         <p className="mt-0.5 text-[10px] text-slate-500">
                           {hit.severity} · {hit.intersectedLengthKm.toFixed(2)} km beririsan
@@ -336,7 +429,9 @@ export function RouteHazardPanel({
                         </p>
                         {hit.krbZones.length > 0 ? (
                           <p className="mt-1 text-[10px] text-slate-600">
-                            {hit.krbZones.map((zone) => `${zone.label} (${zone.level})`).join(', ')}
+                            {hit.krbZones
+                              .map((zone) => `${zone.label} (${zone.level})`)
+                              .join(', ')}
                           </p>
                         ) : null}
                       </div>
@@ -345,7 +440,7 @@ export function RouteHazardPanel({
                 ) : null}
 
                 {routeMeta ? (
-                  <div className="space-y-1 border-t border-slate-200 pt-2 text-[10px] leading-relaxed text-slate-500">
+                  <div className="space-y-1 border-t border-slate-200/80 pt-2 text-[10px] leading-relaxed text-slate-500">
                     <p>
                       Snap asal: {Math.round(routeMeta.originSnapDistanceMeters)} m · tujuan:{' '}
                       {Math.round(routeMeta.destinationSnapDistanceMeters)} m
@@ -368,13 +463,17 @@ export function RouteHazardPanel({
               </div>
             ) : null}
 
-            <div className="rounded-xl border border-slate-200 bg-white p-3">
+            <div className="rounded-xl border border-slate-200/90 bg-white p-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
                   Cakupan data bahaya
                 </p>
-                <span className={`text-[10px] font-bold ${isLive ? 'text-emerald-700' : 'text-amber-700'}`}>
-                  {isLive ? 'Koneksi tersedia' : 'Snapshot / offline / gagal diperbarui'}
+                <span
+                  className={`text-[10px] font-bold ${
+                    isLive ? 'text-emerald-700' : 'text-amber-700'
+                  }`}
+                >
+                  {isLive ? 'Koneksi tersedia' : 'Snapshot / luring'}
                 </span>
               </div>
               <p className="mt-1 text-[10px] text-slate-500">{formattedUpdatedAt}</p>
@@ -384,11 +483,18 @@ export function RouteHazardPanel({
                   {SOURCE_ROWS.map((row) => {
                     const status = sourceStatuses[row.key];
                     return (
-                      <div key={row.key} className="flex items-center justify-between gap-2 text-[11px]">
+                      <div
+                        key={row.key}
+                        className="flex items-center justify-between gap-2 text-[11px]"
+                      >
                         <span className="text-slate-600">{row.label}</span>
                         <span
                           title={status.error}
-                          className={status.ok ? 'font-semibold text-emerald-700' : 'font-semibold text-amber-700'}
+                          className={
+                            status.ok
+                              ? 'font-semibold text-emerald-700'
+                              : 'font-semibold text-amber-700'
+                          }
                         >
                           {status.ok ? `Tersedia · ${status.count}` : 'Tidak tersedia'}
                         </span>
