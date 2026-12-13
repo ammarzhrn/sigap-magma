@@ -655,49 +655,61 @@ function VolcanoBulletinSection({
                   aria-modal="true"
                   aria-label={`Dokumentasi Letusan Terkini ${latestVen.volcanoName}`}
                   onClick={() => setIsVenPreviewOpen(false)}
-                  className="fixed inset-0 z-[1200] flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm"
+                  className="fixed inset-0 z-[2100] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm sm:p-6"
                 >
                   <div
                     onClick={(event) => event.stopPropagation()}
-                    className="relative flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-orange-300/30 bg-slate-900 text-white shadow-2xl"
+                    className="flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white text-slate-900 shadow-2xl"
                   >
-                    <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
+                    {/* Header (selaras dengan VisualLightboxModal CCTV / POS PGA) */}
+                    <div className="flex items-center justify-between gap-3 border-b border-slate-200/80 bg-white px-3.5 py-2.5 sm:px-5 sm:py-3">
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="rounded bg-orange-500/20 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-orange-300 ring-1 ring-inset ring-orange-400/30">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2.5 py-0.5 text-[11px] font-semibold text-orange-800 ring-1 ring-inset ring-orange-200">
+                            <Flame className="h-3 w-3 text-orange-600" aria-hidden="true" />
                             Dokumentasi VEN
                           </span>
-                          <span className="truncate text-xs font-semibold text-slate-300">
+                          <span className="font-mono text-xs font-medium text-slate-500">
                             {latestVen.localDatetime} {latestVen.timeZone}
                           </span>
                         </div>
-                        <p className="mt-0.5 truncate text-sm font-bold text-white">
+                        <h2 className="mt-1 truncate text-sm font-bold text-slate-900 sm:text-base">
                           {latestVen.volcanoName}
-                        </p>
+                        </h2>
                       </div>
+
                       <button
                         type="button"
                         onClick={() => setIsVenPreviewOpen(false)}
                         aria-label="Tutup pratinjau dokumentasi VEN"
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-800 text-slate-200 transition hover:bg-slate-700 hover:text-white"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 active:scale-95"
                       >
                         <X className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
 
-                    <div className="flex min-h-0 flex-1 items-center justify-center bg-black p-2">
+                    {/* Image Stage */}
+                    <div className="relative flex min-h-[220px] items-center justify-center bg-slate-950 sm:min-h-[340px]">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={latestVen.photoUrl}
                         alt={`Dokumentasi erupsi ${latestVen.volcanoName}`}
-                        className="max-h-[62dvh] w-auto max-w-full rounded-lg object-contain"
+                        className="max-h-[54vh] w-full select-none object-contain sm:max-h-[62vh]"
                       />
                     </div>
 
-                    <div className="border-t border-slate-800 bg-slate-900/95 px-4 py-3 text-xs leading-relaxed text-slate-200">
-                      <p>{latestVen.visualDescription}</p>
-                      <p className="mt-1.5 font-mono text-[10px] text-slate-400">
-                        Sumber Resmi: MAGMA Indonesia — PVMBG
+                    {/* Footer */}
+                    <div className="overflow-y-auto border-t border-slate-200/80 bg-white px-3.5 py-2.5 sm:px-5 sm:py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                        <span className="font-medium text-slate-700">
+                          Laporan Letusan Gunung Api (VEN)
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          Sumber: MAGMA Indonesia, PVMBG
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-xs leading-relaxed text-slate-700 sm:text-sm">
+                        {latestVen.visualDescription}
                       </p>
                     </div>
                   </div>
