@@ -1895,10 +1895,10 @@ export function FloatingCard({
               </p>
 
               {formatHazardRecordedTimestamp(activeHazard) ? (
-                <div className="mt-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200/90 bg-sky-50/90 px-2.5 py-1 text-xs font-semibold tabular-nums text-sky-950 shadow-2xs">
-                    <Calendar className="h-3.5 w-3.5 shrink-0 text-sky-600" aria-hidden="true" />
-                    <span>{formatHazardRecordedTimestamp(activeHazard)}</span>
+                <div className="mt-1.5 md:mt-2">
+                  <span className="inline-flex max-w-full items-center gap-1 rounded-lg border border-sky-200/90 bg-sky-50/90 px-2 py-0.5 text-[10.5px] font-semibold leading-tight whitespace-nowrap tabular-nums text-sky-950 shadow-2xs md:gap-1.5 md:px-2.5 md:py-1 md:text-xs">
+                    <Calendar className="h-3 w-3 shrink-0 text-sky-600 md:h-3.5 md:w-3.5" aria-hidden="true" />
+                    <span className="truncate">{formatHazardRecordedTimestamp(activeHazard)}</span>
                   </span>
                 </div>
               ) : null}
@@ -2298,13 +2298,13 @@ export function FloatingCard({
             className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5"
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <ShieldAlert className="h-4 w-4 shrink-0 text-sky-700" aria-hidden="true" />
-                <h3 className="text-xs font-bold text-slate-900">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-sky-700 md:h-4 md:w-4" aria-hidden="true" />
+                <h3 className="truncate text-[11px] font-bold text-slate-900 md:text-xs">
                   Audit Kerawanan Geologi (4 Matra)
                 </h3>
               </div>
-              <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-inset ring-slate-200">
+              <span className="shrink-0 whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold tabular-nums text-slate-600 ring-1 ring-inset ring-slate-200">
                 Pantau {watchlist.length}/{MAX_WATCHLIST_ITEMS}
               </span>
             </div>
