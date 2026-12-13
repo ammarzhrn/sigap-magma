@@ -141,7 +141,7 @@ Seluruh komponen *runtime* yang digunakan dalam aplikasi ini berbasis perangkat 
 
 Sesuai **Bagian 9 Lampiran Ketentuan Teknis dan Keamanan MAGMA API Hackathon 2026**, tim mencantumkan secara transparan penggunaan alat bantu AI selama proses pengembangan:
 
-- **Asisten AI yang Digunakan:** Google Gemini (Large Language Model) dan asisten pemrograman berbasis AI.
+- **Asisten AI yang Digunakan:** Google Gemini (Large Language Model).
 - **Tujuan & Kegunaan:** Membantu penyusunan *boilerplate* komponen antarmuka responsif, penulisan dokumentasi teknis, serta peninjauan struktur kode dan tipe TypeScript.
 - **Tanggung Jawab Tim:** Seluruh arsitektur sistem, logika analisis geospasial, integrasi endpoint API MAGMA, pengujian fungsionalitas, keamanan kredensial, serta pemahaman atas setiap baris kode sumber sepenuhnya ditinjau, diverifikasi, dan menjadi tanggung jawab **Tim Hore**.
 
