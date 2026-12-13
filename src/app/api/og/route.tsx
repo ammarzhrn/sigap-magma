@@ -227,6 +227,7 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
   const severity = parseSeverity(searchParams.get('sev'));
   const userStatus = parseSeverity(searchParams.get('status') ?? searchParams.get('sev'));
   const krbLevel = parseKrbLevel(searchParams.get('krb'));
+  const ashDir = clampText(searchParams.get('ashDir'), '', 60);
   const krbLabel = clampText(searchParams.get('krbLabel'), '', 42);
 
   const radiusKmRaw = Number.parseFloat(searchParams.get('rad') ?? '4');
@@ -584,6 +585,28 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
               <span style={{ color: '#bbf7d0', fontWeight: 600 }}>Zona Aman (+3 km)</span>
             </div>
           </div>
+
+          {ashDir ? (
+            <div
+              style={{
+                position: 'absolute',
+                top: '18px',
+                right: '18px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                backgroundColor: 'rgba(124, 45, 18, 0.92)',
+                border: '1px solid rgba(253, 186, 116, 0.45)',
+                borderRadius: '12px',
+                padding: '8px 13px',
+                fontSize: '13px',
+                fontWeight: 700,
+                color: '#ffedd5',
+              }}
+            >
+              <span>ARAH ABU VONA: {ashDir}</span>
+            </div>
+          ) : null}
 
           {/* Koordinat Pusat Bencana Pojok Kiri Bawah */}
           <div

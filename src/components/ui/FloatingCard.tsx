@@ -187,6 +187,12 @@ function buildEmergencyShareMessage(params: {
   krbMatch?: KrbMatch | null;
 }): string {
   const { hazard, userCoords, userStatus, distanceKm, safeZone, walkingMinutes, krbMatch } = params;
+  const ashDirectionInfo =
+    hazard.category === 'GUNUNG_API' && hazard.ashPlume
+      ? `Arah angin abu VONA: ${hazard.ashPlume.directionLabelId}${
+          hazard.ashPlume.ashHeightAsl ? ` (tinggi kolom ${hazard.ashPlume.ashHeightAsl} mdpl)` : ''
+        }`
+      : null;
   const lines: string[] = [
     '*LAPORAN STATUS KEBENCANAAN — SIGAP MAGMA*',
     `• Kejadian: *${hazard.title}* (${CATEGORY_META[hazard.category].label})`,
@@ -197,6 +203,9 @@ function buildEmergencyShareMessage(params: {
     lines.push(`• Kawasan Rawan Bencana: *${krbMatch.label}*`);
   } else if (hazard.krbZones && hazard.krbZones.length > 0) {
     lines.push(`• Pemetaan Geologi: *Kawasan Rawan Bencana (KRB I / II / III PVMBG)*`);
+  }
+  if (ashDirectionInfo) {
+    lines.push(`• Sebaran Abu (VONA PVMBG): *${ashDirectionInfo}*`);
   }
   if (userStatus) {
     lines.push(`• Status Lokasi Saya: *${userStatus}*`);
@@ -1717,14 +1726,14 @@ export function FloatingCard({
               <div className="flex items-center justify-between gap-2">
                 <p className="min-w-0 truncate text-[11px] font-semibold uppercase leading-none tracking-wide text-slate-500">
                   {activeHazard
-                    ? `${isSelectionExplicit ? 'Bencana Terpilih' : 'Bencana Terdekat'} · ${CATEGORY_META[activeHazard.category].label}`
+                    ? `${isSelectionExplicit ? 'Terpilih' : 'Terdekat'} · ${CATEGORY_META[activeHazard.category].label}`
                     : 'Pemantauan Nasional'}
                 </p>
                 {activeHazard ? <SeverityBadge severity={activeHazard.severity} /> : null}
               </div>
 
               <h2
-                className={`mt-2 w-full text-lg font-extrabold text-slate-900 ${
+                className={`mt-1.5 w-full text-base font-extrabold text-slate-900 md:mt-2 md:text-lg ${
                   isExpanded
                     ? 'whitespace-normal break-words leading-snug'
                     : 'truncate leading-tight md:whitespace-normal md:break-words md:leading-snug'
@@ -1980,7 +1989,7 @@ export function FloatingCard({
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 font-bold text-amber-900">
                         <Wind className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
-                        Sektor Sebaran Abu VONA
+                        Vektor Arah Abu VONA
                       </span>
                       {plume.colorCode ? (
                         <span className="rounded-md bg-amber-900/10 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-amber-950">
@@ -1989,19 +1998,19 @@ export function FloatingCard({
                       ) : null}
                     </div>
                     <p className="mt-1.5 leading-relaxed">
-                      Arah angin dominan menuju <span className="font-bold">{plume.directionLabelId}</span>
+                      Arah angin sesuai VONA PVMBG: <span className="font-bold">{plume.directionLabelId}</span>
                       {plume.ashHeightAsl
-                        ? ` · Ketinggian kolom abu ${plume.ashHeightAsl.toLocaleString('id-ID')} mdpl`
+                        ? ` · Tinggi kolom abu ${plume.ashHeightAsl.toLocaleString('id-ID')} mdpl`
                         : ''}
                       .
                     </p>
-                    {ashAnalysis.isUserInAshSector && ashAnalysis.matchedZone ? (
+                    {ashAnalysis.isUserInAshSector ? (
                       <p className="mt-1.5 rounded-lg bg-amber-100/90 px-2.5 py-1.5 font-semibold text-amber-950">
-                        Posisi Anda berada di {ashAnalysis.matchedZone.label} ({ashAnalysis.distanceFromVentKm} km dari puncak). Siapkan masker N95 dan tutup sumber air bersih.
+                        Lokasi Anda berada di sektor arah angin abu VONA ({ashAnalysis.distanceFromVentKm} km dari kawah). Gunakan masker pelindung dan tutup penampungan air.
                       </p>
                     ) : (
                       <p className="mt-1 text-[11px] text-slate-600">
-                        Sektor kerucut abu telah diproyeksikan pada peta dari kawah menuju arah {plume.directionLabelId}.
+                        Vektor arah angin diproyeksikan dari kawah menuju {plume.directionLabelId} (skala visual {ashAnalysis.zones[0]?.rangeLabel.match(/[d.,]+ km/)?.[0] ?? 'peta'}).
                       </p>
                     )}
                   </div>
@@ -2033,14 +2042,14 @@ export function FloatingCard({
                 }`}
               >
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wide text-slate-600">
-                    {!isLive ? 'Mode Darurat Luring Aktif' : 'Bantuan Aksesibilitas & Darurat'}
+                  <span className="text-[11px] font-bold tracking-tight text-slate-700">
+                    {!isLive ? 'Mode Darurat Luring' : 'Aksesibilitas & Darurat'}
                   </span>
-                  <span className="font-mono text-[10px] font-semibold text-slate-500">
-                    100% Luring
+                  <span className="shrink-0 rounded bg-slate-200/70 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                    Luring
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                   <button
                     type="button"
                     aria-pressed={isSpeakingGuidance}
@@ -2052,21 +2061,29 @@ export function FloatingCard({
                       }
                       const ashInfo =
                         activeHazard.category === 'GUNUNG_API' && activeHazard.ashPlume
-                          ? `Perhatian sebaran abu vulkanik mengarah ke ${activeHazard.ashPlume.directionLabelId}. `
+                          ? `Arah angin abu vulkanik menurut VONA P V M B G mengarah ke ${activeHazard.ashPlume.directionLabelId}. `
                           : '';
                       const navInfo = safeZone
                         ? safeZone.isUserInsideDangerZone
                           ? `Anda berada di dalam radius bahaya. Segera evakuasi ke arah ${bearingToCompass(safeZone.escapeBearingDeg)} sejauh ${safeZone.escapeDistanceKm} kilometer. `
                           : `Posisi Anda berada di luar radius bahaya pada jarak ${activeDistanceKm ?? safeZone.userDistanceKm} kilometer. `
                         : '';
-                      const script = `Status ${activeHazard.title}, tingkat ${activeHazard.severity}. ${navInfo}${ashInfo}${mitigationSteps[0] ?? activeHazard.advice}`;
-                      const started = speakVoiceGuidance(script, {
+                      const script = `Informasi kebencanaan: ${activeHazard.title}, status ${activeHazard.severity}. ${navInfo}${ashInfo}${mitigationSteps[0] ?? activeHazard.advice}`;
+                      setIsSpeakingGuidance(true);
+                      void speakVoiceGuidance(script, {
                         onEnd: () => setIsSpeakingGuidance(false),
                         onError: () => setIsSpeakingGuidance(false),
+                        onNoIndonesianVoice: () => {
+                          setShareToast(
+                            'Suara Bahasa Indonesia belum terpasang di perangkat ini; memakai suara bawaan sistem.',
+                          );
+                          window.setTimeout(() => setShareToast(null), 4000);
+                        },
+                      }).then((started) => {
+                        if (!started) setIsSpeakingGuidance(false);
                       });
-                      setIsSpeakingGuidance(started);
                     }}
-                    className={`flex h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                    className={`flex h-10 w-full items-center justify-center gap-2 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
                       isSpeakingGuidance
                         ? 'border-sky-600 bg-sky-600 text-white'
                         : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
@@ -2075,12 +2092,12 @@ export function FloatingCard({
                     {isSpeakingGuidance ? (
                       <>
                         <Square className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        Hentikan Suara
+                        <span>Hentikan Suara</span>
                       </>
                     ) : (
                       <>
                         <Volume2 className="h-3.5 w-3.5 shrink-0 text-sky-600" aria-hidden="true" />
-                        Bacakan Panduan
+                        <span>Bacakan Panduan</span>
                       </>
                     )}
                   </button>
@@ -2097,14 +2114,14 @@ export function FloatingCard({
                       const started = startRescueWhistle();
                       setIsWhistleActive(started);
                     }}
-                    className={`flex h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
+                    className={`flex h-10 w-full items-center justify-center gap-2 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
                       isWhistleActive
                         ? 'border-red-600 bg-red-600 text-white animate-pulse'
                         : 'border-slate-200 bg-white text-slate-700 hover:bg-red-50 hover:text-red-700'
                     }`}
                   >
                     <Siren className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    {isWhistleActive ? 'Matikan Peluit SAR' : 'Peluit SAR 3 kHz'}
+                    <span>{isWhistleActive ? 'Matikan Peluit SAR' : 'Peluit SAR 3 kHz'}</span>
                   </button>
                 </div>
                 {userCoords ? (

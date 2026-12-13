@@ -287,27 +287,8 @@ export function evaluateWatchlist(
 }
 
 /* -------------------------------------------------------------------------- */
-/* buildAshPlumeAnalysis (Sektor Sebaran Abu Vulkanik VONA)                   */
+/* buildAshPlumeAnalysis (Vektor Arah Sebaran Abu VONA PVMBG)               */
 /* -------------------------------------------------------------------------- */
-
-function buildSectorRing(
-  center: ReturnType<typeof turf.point>,
-  innerKm: number,
-  outerKm: number,
-  bearing1: number,
-  bearing2: number,
-) {
-  const outerSector = turf.sector(center, outerKm, bearing1, bearing2, {
-    ...KM_OPTIONS,
-    steps: 48,
-  });
-  if (innerKm <= 0) return outerSector;
-  const innerSector = turf.sector(center, innerKm, bearing1, bearing2, {
-    ...KM_OPTIONS,
-    steps: 48,
-  });
-  return turf.difference(turf.featureCollection([outerSector, innerSector])) ?? outerSector;
-}
 
 export function buildAshPlumeAnalysis(
   hazard: UnifiedHazard,
@@ -322,41 +303,27 @@ export function buildAshPlumeAnalysis(
   const bearing1 = (plume.bearingDeg - halfSpread + 360) % 360;
   const bearing2 = (plume.bearingDeg + halfSpread + 360) % 360;
 
-  const nearRadius = Math.max(5, Math.min(8, hazard.radiusKm + 1.5));
-  const midRadius = Math.max(14, nearRadius + 8);
-  const farRadius = Math.max(26, midRadius + 12);
+  // Panjang vektor visual proporsional terhadap radius rekomendasi resmi gunung (bukan klaim jarak abu resmi PVMBG)
+  const visualReachKm = Math.round(Math.max(12, Math.min(35, hazard.radiusKm * 3.5)) * 10) / 10;
+  const coneGeometry = turf.sector(ventPoint, visualReachKm, bearing1, bearing2, {
+    ...KM_OPTIONS,
+    steps: 48,
+  });
 
-  const nearPoly = buildSectorRing(ventPoint, 0, nearRadius, bearing1, bearing2);
-  const midPoly = buildSectorRing(ventPoint, nearRadius, midRadius, bearing1, bearing2);
-  const farPoly = buildSectorRing(ventPoint, midRadius, farRadius, bearing1, bearing2);
+  const tipPoint = turf.destination(ventPoint, visualReachKm, plume.bearingDeg, KM_OPTIONS);
+  const tipCoords = positionToLngLat(tipPoint.geometry.coordinates);
+  const centerLine = turf.lineString([hazard.coordinates, tipCoords]);
 
   const zones: AshPlumeZone[] = [
     {
       id: 'NEAR',
-      label: 'Zona Inti Hujan Abu Tebal',
-      rangeLabel: `0–${roundKm(nearRadius)} km dari kawah`,
-      impactSummary: 'Potensi hujan abu pekat, pasir vulkanik, dan jarak pandang sangat terbatas.',
-      geometry: nearPoly,
-    },
-    {
-      id: 'MID',
-      label: 'Zona Sebaran Abu Menengah',
-      rangeLabel: `${roundKm(nearRadius)}–${roundKm(midRadius)} km dari kawah`,
-      impactSummary: 'Potensi hujan abu signifikan; gunakan masker N95, kacamata pelindung, dan tutup penampungan air.',
-      geometry: midPoly,
-    },
-    {
-      id: 'FAR',
-      label: 'Zona Terbawa Angin Lanjutan',
-      rangeLabel: `${roundKm(midRadius)}–${roundKm(farRadius)} km dari kawah`,
-      impactSummary: 'Sebaran abu halus mengikuti angin dominan VONA; waspadai gangguan pernapasan dan jalur penerbangan.',
-      geometry: farPoly,
+      label: 'Vektor Arah Sebaran Abu VONA',
+      rangeLabel: `Arah ${plume.directionLabelId} (skala visual ${visualReachKm} km)`,
+      impactSummary:
+        'Proyeksi arah angin sesuai laporan resmi VONA PVMBG. Jarak sebaran aktual di lapangan bergantung pada kecepatan angin & intensitas erupsi.',
+      geometry: coneGeometry,
     },
   ];
-
-  const tipPoint = turf.destination(ventPoint, farRadius, plume.bearingDeg, KM_OPTIONS);
-  const tipCoords = positionToLngLat(tipPoint.geometry.coordinates);
-  const centerLine = turf.lineString([hazard.coordinates, tipCoords]);
 
   let isUserInAshSector = false;
   let matchedZone: AshPlumeZone | null = null;
@@ -365,12 +332,9 @@ export function buildAshPlumeAnalysis(
   if (referenceCoords && isValidLngLat(referenceCoords)) {
     const userPt = turf.point(referenceCoords);
     distanceFromVentKm = roundKm(turf.distance(ventPoint, userPt, KM_OPTIONS));
-    for (const zone of zones) {
-      if (turf.booleanPointInPolygon(userPt, zone.geometry)) {
-        isUserInAshSector = true;
-        matchedZone = zone;
-        break;
-      }
+    if (turf.booleanPointInPolygon(userPt, coneGeometry)) {
+      isUserInAshSector = true;
+      matchedZone = zones[0] ?? null;
     }
   }
 

@@ -1,12 +1,14 @@
 /**
  * Sigap Magma - Service Worker
- * Mendukung cold-boot offline (pembukaan aplikasi dari nol tanpa koneksi internet)
+ * Mendukung cold-boot offline (app shell, /api/hazards, dan tile peta yang pernah dikunjungi)
  * serta pembaruan instan saat rilis baru tersedia.
  */
 
-const CACHE_VERSION = 'v2.1.0';
+const CACHE_VERSION = 'v2.2.0';
 const STATIC_CACHE = `sigap-magma-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `sigap-magma-runtime-${CACHE_VERSION}`;
+const TILE_CACHE = `sigap-magma-tiles-${CACHE_VERSION}`;
+const MAX_CACHED_TILES = 450;
 
 const CORE_SHELL_ASSETS = [
   '/',
@@ -18,6 +20,25 @@ const CORE_SHELL_ASSETS = [
   '/apple-touch-icon.png',
   '/sigap-magma-icon.svg',
 ];
+
+function isMapTileRequest(url) {
+  const host = url.hostname.toLowerCase();
+  return (
+    host.endsWith('openstreetmap.org') ||
+    host.endsWith('opentopomap.org') ||
+    host.endsWith('eox.at') ||
+    host.includes('arcgisonline.com')
+  );
+}
+
+async function trimTileCache(cache) {
+  const keys = await cache.keys();
+  if (keys.length <= MAX_CACHED_TILES) return;
+  const excess = keys.length - MAX_CACHED_TILES;
+  for (let i = 0; i < excess; i += 1) {
+    await cache.delete(keys[i]);
+  }
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -44,7 +65,8 @@ self.addEventListener('activate', (event) => {
             if (
               name.startsWith('sigap-magma-') &&
               name !== STATIC_CACHE &&
-              name !== RUNTIME_CACHE
+              name !== RUNTIME_CACHE &&
+              name !== TILE_CACHE
             ) {
               return caches.delete(name);
             }
@@ -61,9 +83,39 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
+
+  // Tile peta eksternal: Cache-first + background update + fallback transparan saat luring total
+  if (isMapTileRequest(url)) {
+    event.respondWith(
+      caches.open(TILE_CACHE).then(async (cache) => {
+        const cachedTile = await cache.match(request);
+        const networkTilePromise = fetch(request)
+          .then(async (res) => {
+            if (res && (res.ok || res.type === 'opaque')) {
+              await cache.put(request, res.clone());
+              await trimTileCache(cache);
+            }
+            return res;
+          })
+          .catch(() => null);
+
+        if (cachedTile) {
+          void networkTilePromise;
+          return cachedTile;
+        }
+
+        const networkRes = await networkTilePromise;
+        if (networkRes) return networkRes;
+
+        return new Response('', { status: 204, statusText: 'Offline Tile Fallback' });
+      }),
+    );
+    return;
+  }
+
   if (url.origin !== self.location.origin) return;
 
-  // 1. Navigasi dokumen HTML (/ dan /laporan): Network-first dengan fallback cache shell
+  // Navigasi dokumen HTML (/ dan /laporan): Network-first dengan fallback cache shell
   if (request.mode === 'navigate' || request.destination === 'document') {
     event.respondWith(
       fetch(request)
@@ -84,7 +136,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. API data kebencanaan (/api/hazards & /api/magma/*): Network-first + fallback snapshot SW
+  // API data kebencanaan (/api/hazards & /api/magma/*): Network-first + fallback cache runtime
   if (url.pathname.startsWith('/api/')) {
     event.respondWith(
       fetch(request)
@@ -110,7 +162,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Bundel JS/CSS/Font/Gambar lokal (_next/static/*, icon, dll.): Cache-first + background refresh
+  // Bundel JS/CSS/Font/Gambar lokal (_next/static/*, icon, dll.)
   event.respondWith(
     caches.match(request).then((cached) => {
       const networkFetch = fetch(request)

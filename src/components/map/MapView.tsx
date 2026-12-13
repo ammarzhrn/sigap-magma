@@ -120,35 +120,19 @@ const KRB_STYLE: Record<KrbLevel, PathOptions> = {
   },
 };
 
-const ASH_ZONE_STYLE: Record<'NEAR' | 'MID' | 'FAR', PathOptions> = {
-  NEAR: {
-    color: '#7c2d12',
-    weight: 1.75,
-    opacity: 0.9,
-    fillColor: '#9a3412',
-    fillOpacity: 0.34,
-  },
-  MID: {
-    color: '#b45309',
-    weight: 1.5,
-    opacity: 0.85,
-    fillColor: '#d97706',
-    fillOpacity: 0.22,
-  },
-  FAR: {
-    color: '#78716c',
-    weight: 1.5,
-    opacity: 0.8,
-    fillColor: '#a8a29e',
-    fillOpacity: 0.16,
-    dashArray: '5 5',
-  },
+const ASH_VECTOR_STYLE: PathOptions = {
+  color: '#9a3412',
+  weight: 2,
+  opacity: 0.9,
+  fillColor: '#ea580c',
+  fillOpacity: 0.22,
+  dashArray: '6 4',
 };
 
 const ASH_AXIS_STYLE: PathOptions = {
   color: '#7c2d12',
   weight: 2.5,
-  opacity: 0.85,
+  opacity: 0.9,
   dashArray: '6 6',
   interactive: false,
 };
@@ -156,9 +140,9 @@ const ASH_AXIS_STYLE: PathOptions = {
 function getAshTipIcon(directionLabel: string): L.DivIcon {
   return L.divIcon({
     className: 'sigap-divicon',
-    html: `<div style="display:inline-flex;align-items:center;gap:4px;background:rgba(124,45,18,0.92);color:#fff;font-size:10px;font-weight:700;padding:3px 8px;border-radius:9999px;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,0.28);border:1px solid rgba(255,255,255,0.25);">💨 Abu VONA → ${directionLabel}</div>`,
-    iconSize: new L.Point(140, 24),
-    iconAnchor: new L.Point(70, 12),
+    html: `<div style="display:inline-flex;align-items:center;gap:4px;background:rgba(124,45,18,0.92);color:#fff;font-size:10px;font-weight:700;padding:3px 8px;border-radius:9999px;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,0.28);border:1px solid rgba(255,255,255,0.25);">Arah Abu VONA → ${directionLabel}</div>`,
+    iconSize: new L.Point(148, 24),
+    iconAnchor: new L.Point(74, 12),
   });
 }
 
@@ -889,7 +873,15 @@ export function MapView({
           </button>
         </div>
       ) : null}
-      <div data-map-capture-root="true" className="h-full w-full">
+      <div
+        data-map-capture-root="true"
+        className="sigap-offline-backdrop relative h-full w-full bg-[#e8eef2]"
+        style={{
+          backgroundImage:
+            'linear-gradient(to right, rgba(100,116,139,0.12) 1px, transparent 1px), linear-gradient(to bottom, rgba(100,116,139,0.12) 1px, transparent 1px)',
+          backgroundSize: '48px 48px',
+        }}
+      >
         <MapContainer
           center={toLatLng(initialCenter)}
           zoom={INITIAL_ZOOM}
@@ -935,28 +927,25 @@ export function MapView({
         onPickLocation={onPickLocation}
       />
 
-        {/* Proyeksi Sektor Sebaran Abu Vulkanik VONA PVMBG */}
+        {/* Proyeksi Vektor Arah Sebaran Abu VONA PVMBG */}
         {ashPlumeAnalysis && selectedHazard ? (
           <>
-            {ashPlumeAnalysis.zones
-              .slice()
-              .reverse()
-              .map((zone) => (
-                <GeoJSON
-                  key={`ash-${selectedHazard.id}-${zone.id}-${ashPlumeAnalysis.plume.bearingDeg}`}
-                  data={zone.geometry}
-                  style={ASH_ZONE_STYLE[zone.id]}
-                >
-                  <Tooltip sticky>
-                    <div className="text-xs">
-                      <p className="font-bold">{zone.label}</p>
-                      <p className="text-[11px] opacity-80">
-                        {zone.rangeLabel} · Arah {ashPlumeAnalysis.plume.directionLabelId}
-                      </p>
-                    </div>
-                  </Tooltip>
-                </GeoJSON>
-              ))}
+            {ashPlumeAnalysis.zones.map((zone) => (
+              <GeoJSON
+                key={`ash-vec-${selectedHazard.id}-${ashPlumeAnalysis.plume.bearingDeg}`}
+                data={zone.geometry}
+                style={ASH_VECTOR_STYLE}
+              >
+                <Tooltip sticky>
+                  <div className="text-xs">
+                    <p className="font-bold">{zone.label}</p>
+                    <p className="text-[11px] opacity-85">
+                      {zone.rangeLabel} · Sumber: VONA PVMBG
+                    </p>
+                  </div>
+                </Tooltip>
+              </GeoJSON>
+            ))}
             <GeoJSON
               key={`ash-axis-${selectedHazard.id}-${ashPlumeAnalysis.plume.bearingDeg}`}
               data={ashPlumeAnalysis.centerLine}
