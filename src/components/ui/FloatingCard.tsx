@@ -188,12 +188,15 @@ function buildEmergencyShareMessage(params: {
   krbMatch?: KrbMatch | null;
 }): string {
   const { hazard, userCoords, userStatus, distanceKm, safeZone, walkingMinutes, krbMatch } = params;
+  const isInsideDanger = Boolean(safeZone?.isUserInsideDangerZone);
 
   const reportUrl = buildOgReportUrl({
     hazard: hazard.id,
     s: userStatus ?? hazard.severity,
     d: distanceKm !== null ? distanceKm.toFixed(1) : undefined,
-    dir: safeZone ? bearingToCompass(safeZone.escapeBearingDeg) : undefined,
+    dir: isInsideDanger && safeZone ? bearingToCompass(safeZone.escapeBearingDeg) : undefined,
+    esc: isInsideDanger && safeZone ? safeZone.escapeDistanceKm.toFixed(1) : undefined,
+    walk: isInsideDanger && walkingMinutes !== null ? String(walkingMinutes) : undefined,
   });
 
   const lines: string[] = [
@@ -219,21 +222,20 @@ function buildEmergencyShareMessage(params: {
     const posNote =
       distanceKm <= hazard.radiusKm
         ? 'di DALAM radius bahaya'
-        : 'di luar radius bahaya';
+        : `${formatKm(Math.max(0, distanceKm - hazard.radiusKm))} di luar batas bahaya`;
     lines.push(`• Posisi Saya: *${userStatus}* (${formatKm(distanceKm)} • ${posNote})`);
   }
 
-  if (safeZone) {
-    if (safeZone.isUserInsideDangerZone && walkingMinutes !== null) {
-      lines.push(
-        `• Evakuasi: Arah *${bearingToCompass(safeZone.escapeBearingDeg)}* (${formatKm(safeZone.escapeDistanceKm)}, ~${walkingMinutes} mnt) → ${buildGoogleMapsPinUrl(safeZone.safeTargetCoords)}`,
-      );
-    } else {
-      lines.push(
-        `• Titik Aman: Sektor *${bearingToCompass(safeZone.escapeBearingDeg)}* → ${buildGoogleMapsPinUrl(safeZone.safeTargetCoords)}`,
-      );
-    }
-  } else if (userCoords) {
+  if (isInsideDanger && safeZone) {
+    const ashAvoidNote = safeZone.isDeflectedFromAshPlume ? ' · menghindari arah abu VONA' : '';
+    const walkNote = walkingMinutes !== null ? `, ~${walkingMinutes} mnt` : '';
+    lines.push(
+      `• Arah Menjauh: *${bearingToCompass(safeZone.escapeBearingDeg)}* (±${formatKm(safeZone.escapeDistanceKm)} ke luar batas bahaya${walkNote}${ashAvoidNote})`,
+      '• Mitigasi: Ikuti jalur evakuasi & titik kumpul resmi BPBD setempat.',
+    );
+  }
+
+  if (userCoords) {
     lines.push(`• Lokasi Saya: ${buildGoogleMapsPinUrl(userCoords)}`);
   }
 
@@ -2027,8 +2029,8 @@ export function FloatingCard({
               >
                 <Route className="h-4 w-4 shrink-0" aria-hidden="true" />
                 {isSafeZoneVisible
-                  ? 'Sembunyikan Zona Aman & Arah Evakuasi'
-                  : 'Tampilkan Zona Aman & Arah Evakuasi'}
+                  ? 'Sembunyikan Batas Zona Bahaya'
+                  : 'Tampilkan Batas Zona Bahaya & Arah Menjauh'}
               </button>
 
               {activeHazard.category === 'GUNUNG_API' && activeHazard.ashPlume ? (() => {
@@ -2102,15 +2104,34 @@ export function FloatingCard({
 
               {safeZone ? (
                 <div className="rounded-xl bg-slate-50 p-2.5 text-xs text-slate-700">
-                  {safeZone.isUserInsideDangerZone && walkingMinutes !== null ? (
-                    <p className="font-semibold text-red-700">
-                      Segera evakuasi ke arah {bearingToCompass(safeZone.escapeBearingDeg)} sejauh{' '}
-                      {formatKm(safeZone.escapeDistanceKm)} (~{walkingMinutes} menit jalan kaki).
-                    </p>
+                  {safeZone.isUserInsideDangerZone ? (
+                    <div className="space-y-1">
+                      <p className="font-semibold text-red-700">
+                        Anda berada di dalam radius bahaya. Menjauh ke arah{' '}
+                        <span className="underline">{bearingToCompass(safeZone.escapeBearingDeg)}</span>{' '}
+                        sejauh ±{formatKm(safeZone.escapeDistanceKm)}
+                        {walkingMinutes !== null ? ` (~${walkingMinutes} menit jalan kaki)` : ''} untuk
+                        keluar dari batas bahaya
+                        {safeZone.isDeflectedFromAshPlume
+                          ? ' (arah disesuaikan menghindari koridor abu VONA)'
+                          : ''}
+                        .
+                      </p>
+                      <p className="text-[11px] text-red-800">
+                        Ikuti jalur evakuasi &amp; titik kumpul resmi BPBD setempat; hindari lembah dan
+                        alur sungai.
+                      </p>
+                    </div>
                   ) : (
                     <p className="leading-relaxed text-emerald-800">
-                      Posisi Anda di luar radius bahaya. Titik perimeter aman ditandai pada sektor{' '}
-                      <span className="font-bold">{bearingToCompass(safeZone.escapeBearingDeg)}</span>.
+                      Posisi Anda berada{' '}
+                      <span className="font-semibold">
+                        {formatKm(
+                          Math.max(0, (activeDistanceKm ?? safeZone.userDistanceKm) - activeHazard.radiusKm),
+                        )}{' '}
+                        di luar batas bahaya
+                      </span>
+                      . Cincin hijau pada peta menandai batas luar zona bahaya 360°.
                     </p>
                   )}
                 </div>
@@ -2148,8 +2169,8 @@ export function FloatingCard({
                           : '';
                       const navInfo = safeZone
                         ? safeZone.isUserInsideDangerZone
-                          ? `Anda berada di dalam radius bahaya. Segera evakuasi ke arah ${bearingToCompass(safeZone.escapeBearingDeg)} sejauh ${safeZone.escapeDistanceKm} kilometer. `
-                          : `Posisi Anda berada di luar radius bahaya pada jarak ${activeDistanceKm ?? safeZone.userDistanceKm} kilometer. `
+                          ? `Anda berada di dalam radius bahaya. Segera menjauh ke arah ${bearingToCompass(safeZone.escapeBearingDeg)} sejauh ${safeZone.escapeDistanceKm} kilometer untuk keluar dari batas bahaya${safeZone.isDeflectedFromAshPlume ? ', menghindari arah angin abu vulkanik' : ''}. Ikuti jalur evakuasi dan titik kumpul resmi B P B D setempat. `
+                          : `Posisi Anda berada di luar radius bahaya pada jarak ${activeDistanceKm ?? safeZone.userDistanceKm} kilometer dari pusat bencana. `
                         : '';
                       const script = `Informasi kebencanaan: ${activeHazard.title}, status ${activeHazard.severity}. ${navInfo}${ashInfo}${mitigationSteps[0] ?? activeHazard.advice}`;
                       setIsSpeakingGuidance(true);
