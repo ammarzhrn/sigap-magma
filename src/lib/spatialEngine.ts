@@ -1,3 +1,4 @@
+import type { VolcanicAshPlumeData } from '@/types/hazard';
 import * as turf from '@turf/turf';
 import type { Position } from 'geojson';
 import {
@@ -198,10 +199,25 @@ export function analyzeUserRisk(
 /* generateSafeZone                                                           */
 /* -------------------------------------------------------------------------- */
 
+function normalizeBearing360(deg: number): number {
+  return ((deg % 360) + 360) % 360;
+}
+
+function toSignedBearing180(deg360: number): number {
+  const norm = normalizeBearing360(deg360);
+  return norm > 180 ? norm - 360 : norm;
+}
+
+function shortestAngularDiffDeg(aDeg: number, bDeg: number): number {
+  const diff = Math.abs(normalizeBearing360(aDeg) - normalizeBearing360(bDeg));
+  return diff > 180 ? 360 - diff : diff;
+}
+
 export function generateSafeZone(
   userCoords: [number, number],
   hazardCoords: [number, number],
   dangerRadiusKm: number,
+  ashPlume?: VolcanicAshPlumeData,
 ): SafeZoneAnalysis {
   assertLngLat(userCoords, 'userCoords');
   assertLngLat(hazardCoords, 'hazardCoords');
@@ -238,24 +254,44 @@ export function generateSafeZone(
 
   const safeZoneRing = turf.difference(turf.featureCollection([outerZone, dangerZone]));
   if (!safeZoneRing) {
-    throw new Error('Gagal membuat cincin zona aman.');
+    throw new Error('Gagal membuat cincin batas luar zona bahaya.');
   }
 
   const userDistanceKm = turf.distance(hazardPoint, userPoint, KM_OPTIONS);
-  const escapeBearingDeg = turf.bearing(hazardPoint, userPoint);
+  const rawRadialBearing = turf.bearing(hazardPoint, userPoint);
   const isUserInsideDangerZone = userDistanceKm <= dangerRadiusKm;
 
-  // Titik aman selalu ditempatkan di cincin aman luar perimeter bencana tersebut
-  const targetDistanceKm = dangerRadiusKm + SAFE_TARGET_MARGIN_KM;
-  const targetPoint = turf.destination(hazardPoint, targetDistanceKm, escapeBearingDeg, KM_OPTIONS);
-  const safeTargetCoords = positionToLngLat(targetPoint.geometry.coordinates);
+  let chosenBearing360 = normalizeBearing360(rawRadialBearing);
+  let isDeflectedFromAshPlume = false;
 
-  const boundaryPoint = turf.destination(hazardPoint, dangerRadiusKm, escapeBearingDeg, KM_OPTIONS);
-  const boundaryCoords = positionToLngLat(boundaryPoint.geometry.coordinates);
+  // Jika berada di dalam zona bahaya dan ada arah angin abu VONA, geser vektor menjauh ke tepi luar sektor abu
+  if (isUserInsideDangerZone && ashPlume && Number.isFinite(ashPlume.bearingDeg)) {
+    const ashAxis = normalizeBearing360(ashPlume.bearingDeg);
+    const clearanceDeg = Math.min(85, ashPlume.spreadDeg / 2 + 15);
+    if (shortestAngularDiffDeg(chosenBearing360, ashAxis) < clearanceDeg) {
+      const flankClockwise = normalizeBearing360(ashAxis + clearanceDeg);
+      const flankCounterClockwise = normalizeBearing360(ashAxis - clearanceDeg);
+      const diffCw = shortestAngularDiffDeg(chosenBearing360, flankClockwise);
+      const diffCcw = shortestAngularDiffDeg(chosenBearing360, flankCounterClockwise);
+      chosenBearing360 = diffCw <= diffCcw ? flankClockwise : flankCounterClockwise;
+      isDeflectedFromAshPlume = true;
+    }
+  }
+
+  const escapeBearingDeg = toSignedBearing180(chosenBearing360);
+
+  // Titik keluar terpendek tepat di batas luar radius bahaya (bukan pin tujuan sintetis)
+  const boundaryExitPoint = turf.destination(
+    hazardPoint,
+    dangerRadiusKm + 0.15,
+    escapeBearingDeg,
+    KM_OPTIONS,
+  );
+  const boundaryExitCoords = positionToLngLat(boundaryExitPoint.geometry.coordinates);
 
   const escapeLine = isUserInsideDangerZone
-    ? turf.lineString([effectiveUser, safeTargetCoords])
-    : turf.lineString([boundaryCoords, safeTargetCoords]);
+    ? turf.lineString([effectiveUser, boundaryExitCoords])
+    : turf.lineString([boundaryExitCoords, boundaryExitCoords]);
   const escapeDistanceKm = isUserInsideDangerZone
     ? roundKm(turf.length(escapeLine, KM_OPTIONS))
     : 0;
@@ -263,12 +299,13 @@ export function generateSafeZone(
   return {
     dangerZone,
     safeZoneRing,
-    safeTargetCoords,
+    safeTargetCoords: boundaryExitCoords,
     escapeLine,
     userDistanceKm: roundKm(userDistanceKm),
     isUserInsideDangerZone,
     escapeBearingDeg,
     escapeDistanceKm,
+    isDeflectedFromAshPlume,
   };
 }
 

@@ -252,14 +252,15 @@ function getWatchIcon(severity: HazardSeverity): L.DivIcon {
   );
 }
 
-function getSafeTargetIcon(): L.DivIcon {
-  return cachedIcon('safe-target', () =>
+function getEscapeDirectionIcon(bearingDeg: number): L.DivIcon {
+  const rounded = Math.round(((bearingDeg % 360) + 360) % 360);
+  return cachedIcon(`escape-arrow:${rounded}`, () =>
     L.divIcon({
       className: 'sigap-divicon',
-      html: `<div class="sigap-pin sigap-pin--round" style="--pin-color:#16a34a">${SHIELD_CHECK_SVG}</div>`,
-      iconSize: [40, 40],
-      iconAnchor: [20, 20],
-      tooltipAnchor: [0, -22],
+      html: `<div style="display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9999px;background:#15803d;color:#fff;border:2.5px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,0.28);transform:rotate(${rounded}deg);font-size:15px;font-weight:900;line-height:1;">↑</div>`,
+      iconSize: [30, 30],
+      iconAnchor: [15, 15],
+      tooltipAnchor: [0, -16],
     }),
   );
 }
@@ -828,15 +829,20 @@ export function MapView({
     if (!isSafeZoneVisible && !snapshotTarget) return null;
     const referenceCoords = userCoords ?? selectedHazard.coordinates;
     try {
-      return generateSafeZone(referenceCoords, selectedHazard.coordinates, selectedHazard.radiusKm);
+      return generateSafeZone(
+        referenceCoords,
+        selectedHazard.coordinates,
+        selectedHazard.radiusKm,
+        selectedHazard.ashPlume,
+      );
     } catch {
       return null;
     }
   }, [isSafeZoneVisible, snapshotTarget, userCoords, selectedHazard]);
 
   const zoneKey =
-    safeZone && selectedHazard && userCoords
-      ? `${selectedHazard.id}:${selectedHazard.radiusKm.toFixed(3)}:${userCoords[0].toFixed(6)},${userCoords[1].toFixed(6)}`
+    safeZone && selectedHazard
+      ? `${selectedHazard.id}:${selectedHazard.radiusKm.toFixed(3)}:${safeZone.isUserInsideDangerZone ? 'in' : 'out'}:${safeZone.escapeBearingDeg.toFixed(1)}`
       : null;
 
   const ashPlumeAnalysis = useMemo(
@@ -1002,21 +1008,25 @@ export function MapView({
             );
           })}
 
-        {/* Safe zone: cincin hijau -> zona bahaya merah -> garis evakuasi -> pin titik aman. */}
+        {/* Batas zona bahaya 360° + vektor arah menjauh (hanya saat berada di dalam radius bahaya). */}
         {safeZone && zoneKey && safeTargetCoords ? (
           <>
             <GeoJSON key={`ring-${zoneKey}`} data={safeZone.safeZoneRing} style={SAFE_RING_STYLE} />
             <GeoJSON key={`danger-${zoneKey}`} data={safeZone.dangerZone} style={DANGER_ZONE_STYLE} />
-            <GeoJSON key={`escape-${zoneKey}`} data={safeZone.escapeLine} style={ESCAPE_LINE_STYLE} />
-            <Marker
-              key={`safe-target-${zoneKey}`}
-              position={toLatLng(safeTargetCoords)}
-              icon={getSafeTargetIcon()}
-            >
-              <Tooltip direction="top" offset={[0, -4]}>
-                Titik aman terdekat
-              </Tooltip>
-            </Marker>
+            {safeZone.isUserInsideDangerZone ? (
+              <>
+                <GeoJSON key={`escape-${zoneKey}`} data={safeZone.escapeLine} style={ESCAPE_LINE_STYLE} />
+                <Marker
+                  key={`escape-dir-${zoneKey}`}
+                  position={toLatLng(safeTargetCoords)}
+                  icon={getEscapeDirectionIcon(safeZone.escapeBearingDeg)}
+                >
+                  <Tooltip direction="top" offset={[0, -4]}>
+                    Arah menjauh keluar batas bahaya ({safeZone.escapeDistanceKm} km) · Ikuti jalur evakuasi resmi BPBD
+                  </Tooltip>
+                </Marker>
+              </>
+            ) : null}
           </>
         ) : null}
 

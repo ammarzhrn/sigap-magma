@@ -1280,7 +1280,7 @@ export function FloatingCard({
   const safeZone = useMemo(() => {
     if (!userCoords || !activeHazard) return null;
     try {
-      return generateSafeZone(userCoords, activeHazard.coordinates, activeHazard.radiusKm);
+      return generateSafeZone(userCoords, activeHazard.coordinates, activeHazard.radiusKm, activeHazard.ashPlume);
     } catch {
       return null;
     }

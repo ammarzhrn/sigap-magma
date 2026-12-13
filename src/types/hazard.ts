@@ -113,20 +113,22 @@ export interface UnifiedHazard {
 export interface SafeZoneAnalysis {
   /** Poligon zona bahaya (buffer radiusKm dari pusat bencana). */
   dangerZone: Feature<Polygon | MultiPolygon>;
-  /** Cincin zona aman: buffer (radiusKm + 3) dikurangi dangerZone. */
+  /** Cincin batas luar zona bahaya: buffer (radiusKm + 3) dikurangi dangerZone. */
   safeZoneRing: Feature<Polygon | MultiPolygon>;
-  /** Titik target evakuasi aman, [lng, lat]. */
+  /** Koordinat titik batas keluar perimeter bahaya pada arah menjauh, [lng, lat]. */
   safeTargetCoords: LngLat;
-  /** Garis evakuasi dari posisi pengguna menuju safeTargetCoords. */
+  /** Garis vektor menjauh dari posisi pengguna menuju batas luar zona bahaya. */
   escapeLine: Feature<LineString>;
   /** Jarak pengguna ke pusat bencana (km). */
   userDistanceKm: number;
   /** True jika pengguna berada di dalam zona bahaya. */
   isUserInsideDangerZone: boolean;
-  /** Arah (derajat, -180..180) dari pusat bencana ke pengguna, dipakai untuk menjauh. */
+  /** Arah menjauh yang direkomendasikan (derajat, -180..180), sudah menghindari sektor abu VONA. */
   escapeBearingDeg: number;
-  /** Panjang garis evakuasi (km). */
+  /** Jarak minimum keluar dari batas radius bahaya (km). */
   escapeDistanceKm: number;
+  /** True jika arah menjauh digeser untuk menghindari koridor arah angin abu VONA. */
+  isDeflectedFromAshPlume?: boolean;
 }
 
 export interface WatchlistItem {
