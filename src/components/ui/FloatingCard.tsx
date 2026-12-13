@@ -181,31 +181,43 @@ function buildOgReportUrl(params: Record<string, string | undefined>): string {
 function buildEmergencyShareMessage(params: {
   hazard: UnifiedHazard;
   userCoords: LngLat | null;
+  locationLabel?: string | null;
   userStatus: HazardSeverity | null;
   distanceKm: number | null;
   safeZone: SafeZoneAnalysis | null;
   walkingMinutes: number | null;
   krbMatch?: KrbMatch | null;
 }): string {
-  const { hazard, userCoords, userStatus, distanceKm, safeZone, walkingMinutes, krbMatch } = params;
+  const { hazard, userCoords, locationLabel, userStatus, distanceKm, safeZone, walkingMinutes, krbMatch } = params;
   const isInsideDanger = Boolean(safeZone?.isUserInsideDangerZone);
+  const effectiveLabel = locationLabel && locationLabel !== 'Lokasi Anda' ? locationLabel : null;
 
   const reportUrl = buildOgReportUrl({
     hazard: hazard.id,
+    loc: effectiveLabel ?? undefined,
     s: userStatus ?? hazard.severity,
     d: distanceKm !== null ? distanceKm.toFixed(1) : undefined,
     dir: isInsideDanger && safeZone ? bearingToCompass(safeZone.escapeBearingDeg) : undefined,
+    bearing: isInsideDanger && safeZone ? safeZone.escapeBearingDeg.toFixed(1) : undefined,
     esc: isInsideDanger && safeZone ? safeZone.escapeDistanceKm.toFixed(1) : undefined,
     walk: isInsideDanger && walkingMinutes !== null ? String(walkingMinutes) : undefined,
+    plat: userCoords ? userCoords[1].toFixed(5) : undefined,
+    plng: userCoords ? userCoords[0].toFixed(5) : undefined,
   });
 
   const lines: string[] = [
-    '*SIGAP MAGMA — Info Kebencanaan*',
+    effectiveLabel
+      ? '*SIGAP MAGMA — Pantauan Lokasi Keluarga*'
+      : '*SIGAP MAGMA — Info Kebencanaan*',
     reportUrl,
     '',
     `*${hazard.title}*`,
     `• Status: *${hazard.severity}* (Radius ${formatKm(hazard.radiusKm)})`,
   ];
+
+  if (effectiveLabel) {
+    lines.push(`• Titik Pantau: *${effectiveLabel}*`);
+  }
 
   if (hazard.category === 'GUNUNG_API' && hazard.ashPlume) {
     const heightNote = hazard.ashPlume.ashHeightAsl
@@ -223,20 +235,22 @@ function buildEmergencyShareMessage(params: {
       distanceKm <= hazard.radiusKm
         ? 'di DALAM radius bahaya'
         : `${formatKm(Math.max(0, distanceKm - hazard.radiusKm))} di luar batas bahaya`;
-    lines.push(`• Posisi Saya: *${userStatus}* (${formatKm(distanceKm)} • ${posNote})`);
+    const subject = effectiveLabel ? `Status ${effectiveLabel}` : 'Posisi Saya';
+    lines.push(`• ${subject}: *${userStatus}* (${formatKm(distanceKm)} • ${posNote})`);
   }
 
   if (isInsideDanger && safeZone) {
     const ashAvoidNote = safeZone.isDeflectedFromAshPlume ? ' · menghindari arah abu VONA' : '';
     const walkNote = walkingMinutes !== null ? `, ~${walkingMinutes} mnt` : '';
     lines.push(
-      `• Arah Menjauh: *${bearingToCompass(safeZone.escapeBearingDeg)}* (±${formatKm(safeZone.escapeDistanceKm)} ke luar batas bahaya${walkNote}${ashAvoidNote})`,
+      `• Arah Keluar Terdekat: *${bearingToCompass(safeZone.escapeBearingDeg)}* (±${formatKm(safeZone.escapeDistanceKm)} ke luar batas bahaya${walkNote}${ashAvoidNote})`,
       '• Mitigasi: Ikuti jalur evakuasi & titik kumpul resmi BPBD setempat.',
     );
   }
 
   if (userCoords) {
-    lines.push(`• Lokasi Saya: ${buildGoogleMapsPinUrl(userCoords)}`);
+    const pinLabel = effectiveLabel ? `Titik ${effectiveLabel}` : 'Lokasi Saya';
+    lines.push(`• ${pinLabel}: ${buildGoogleMapsPinUrl(userCoords)}`);
   }
 
   return lines.join('\n');
@@ -245,12 +259,37 @@ function buildEmergencyShareMessage(params: {
 function buildWatchlistShareMessage(evaluation: WatchlistEvaluation): string {
   const { item, status, nearestHazard, distanceKm, isInsideDangerZone, krbMatch } = evaluation;
 
+  let watchSafeZone: SafeZoneAnalysis | null = null;
+  if (nearestHazard) {
+    try {
+      watchSafeZone = generateSafeZone(
+        item.coordinates,
+        nearestHazard.coordinates,
+        nearestHazard.radiusKm,
+        nearestHazard.ashPlume,
+      );
+    } catch {
+      watchSafeZone = null;
+    }
+  }
+
+  const isInside = Boolean(watchSafeZone?.isUserInsideDangerZone ?? isInsideDangerZone);
+  const exitCompass = isInside && watchSafeZone ? bearingToCompass(watchSafeZone.escapeBearingDeg) : undefined;
+  const exitDist = isInside && watchSafeZone ? watchSafeZone.escapeDistanceKm : undefined;
+  const walkMin =
+    exitDist !== undefined ? Math.max(1, Math.round((exitDist / WALKING_SPEED_KMH) * 60)) : undefined;
+
   const reportUrl = buildOgReportUrl({
     hazard: nearestHazard?.id,
     loc: item.label,
     s: status,
     d: distanceKm !== null ? distanceKm.toFixed(1) : undefined,
-    dir: isInsideDangerZone ? 'Segera Evakuasi' : 'Luar Radius',
+    dir: exitCompass,
+    bearing: isInside && watchSafeZone ? watchSafeZone.escapeBearingDeg.toFixed(1) : undefined,
+    esc: exitDist !== undefined ? exitDist.toFixed(1) : undefined,
+    walk: walkMin !== undefined ? String(walkMin) : undefined,
+    plat: item.coordinates[1].toFixed(5),
+    plng: item.coordinates[0].toFixed(5),
   });
 
   const lines: string[] = [
@@ -266,12 +305,29 @@ function buildWatchlistShareMessage(evaluation: WatchlistEvaluation): string {
   }
 
   if (nearestHazard && distanceKm !== null) {
+    const posDetail = isInside
+      ? 'di DALAM radius bahaya'
+      : `${formatKm(Math.max(0, distanceKm - nearestHazard.radiusKm))} di luar batas bahaya`;
+    lines.push(`• Bencana Terdekat: *${nearestHazard.title}* (${formatKm(distanceKm)} • ${posDetail})`);
+
+    if (nearestHazard.category === 'GUNUNG_API' && nearestHazard.ashPlume) {
+      const heightNote = nearestHazard.ashPlume.ashHeightAsl
+        ? ` (${nearestHazard.ashPlume.ashHeightAsl.toLocaleString('id-ID')} mdpl)`
+        : '';
+      lines.push(`• Arah Abu VONA: *${nearestHazard.ashPlume.directionLabelId}*${heightNote}`);
+    }
+  }
+
+  if (isInside && watchSafeZone && exitCompass && exitDist !== undefined) {
+    const ashAvoidNote = watchSafeZone.isDeflectedFromAshPlume ? ' · menghindari arah abu VONA' : '';
+    const walkNote = walkMin !== undefined ? `, ~${walkMin} mnt` : '';
     lines.push(
-      `• Bencana Terdekat: *${nearestHazard.title}* (${formatKm(distanceKm)} • ${isInsideDangerZone ? 'di DALAM radius bahaya' : 'di luar radius bahaya'})`,
+      `• Arah Keluar Terdekat: *${exitCompass}* (±${formatKm(exitDist)} ke luar batas bahaya${walkNote}${ashAvoidNote})`,
+      '• Mitigasi: Ikuti jalur evakuasi & titik kumpul resmi BPBD setempat.',
     );
   }
 
-  lines.push(`• Titik Peta: ${buildGoogleMapsPinUrl(item.coordinates)}`);
+  lines.push(`• Titik Pantau: ${buildGoogleMapsPinUrl(item.coordinates)}`);
 
   return lines.join('\n');
 }
@@ -988,6 +1044,10 @@ export interface FloatingCardProps {
   onWatchlistChange?: (items: WatchlistItem[]) => void;
   /** Dipanggil saat label lokasi tersimpan diklik (mis. terbang ke titik tersebut). */
   onFocusLocation?: (coordinates: LngLat) => void;
+  /** ID watchlist yang diklik langsung dari marker peta. */
+  externalSelectedWatchlistId?: string | null;
+  /** Beri tahu peta koordinat referensi aktif (Lokasi Saya / Titik Pantau / Titik Peta). */
+  onActiveReferenceCoordsChange?: (coords: LngLat | null) => void;
   isPickingLocation?: boolean;
   pickedCoords?: LngLat | null;
   onStartPickLocation?: () => void;
@@ -1045,6 +1105,8 @@ export function FloatingCard({
   onOpenEducation,
   onWatchlistChange,
   onFocusLocation,
+  externalSelectedWatchlistId = null,
+  onActiveReferenceCoordsChange,
   isPickingLocation = false,
   pickedCoords = null,
   onStartPickLocation,
@@ -1128,6 +1190,13 @@ export function FloatingCard({
   useEffect(() => {
     onWatchlistChangeRef.current = onWatchlistChange;
   });
+
+  useEffect(() => {
+    if (!externalSelectedWatchlistId) return;
+    if (watchlist.some((item) => item.id === externalSelectedWatchlistId)) {
+      setActiveContextKey(`WATCHLIST:${externalSelectedWatchlistId}`);
+    }
+  }, [externalSelectedWatchlistId, watchlist]);
 
   useEffect(() => {
     setWatchlist(loadWatchlist());
@@ -1266,37 +1335,6 @@ export function FloatingCard({
     });
   }, [ranked, searchQuery, statusFilter]);
 
-  const selectedHazard = effectiveHazards.find((hazard) => hazard.id === selectedHazardId) ?? null;
-  const { detail: volcanoDetail, isLoadingDetail: isLoadingVolcanoDetail } = useVolcanoDetail(
-    selectedHazard ?? userAnalysis?.nearestHazard ?? effectiveHazards[0] ?? null,
-  );
-  const isSelectionExplicit = selectedHazard !== null;
-  const activeHazard: UnifiedHazard | null =
-    selectedHazard ?? userAnalysis?.nearestHazard ?? effectiveHazards[0] ?? null;
-
-  const activeDistanceKm = useMemo(() => {
-    if (!activeHazard) return null;
-    return ranked.find((entry) => entry.hazard.id === activeHazard.id)?.distanceKm ?? null;
-  }, [ranked, activeHazard]);
-
-  const safeZone = useMemo(() => {
-    if (!userCoords || !activeHazard) return null;
-    try {
-      return generateSafeZone(userCoords, activeHazard.coordinates, activeHazard.radiusKm, activeHazard.ashPlume);
-    } catch {
-      return null;
-    }
-  }, [userCoords, activeHazard]);
-
-  const baseRadiusKm = activeHazard
-    ? (hazards.find((hazard) => hazard.id === activeHazard.id)?.radiusKm ?? activeHazard.radiusKm)
-    : 0;
-
-  const article = useMemo(() => {
-    const category: HazardCategory = activeHazard?.category ?? 'GEMPA';
-    return EDUCATION_ARTICLES.find((item) => item.category === category) ?? EDUCATION_ARTICLES[0];
-  }, [activeHazard]);
-
   /* ----- Penentuan Target Audit Geologi 4 Matra (Lokasi Saya vs Titik Peta vs Watchlist) ----- */
   const watchlistEvaluations = useMemo(
     () => evaluateWatchlist(watchlist, effectiveHazards),
@@ -1336,6 +1374,50 @@ export function FloatingCard({
       isTemporary: false,
     };
   }, [activeContextKey, pickedCoords, watchlist, userCoords]);
+
+  useEffect(() => {
+    onActiveReferenceCoordsChange?.(activeAuditTarget.coords);
+  }, [activeAuditTarget.coords, onActiveReferenceCoordsChange]);
+
+  const activeReferenceCoords = activeAuditTarget.coords ?? userCoords;
+  const isCustomContextActive = activeAuditTarget.key !== 'USER';
+
+  const selectedHazard = effectiveHazards.find((hazard) => hazard.id === selectedHazardId) ?? null;
+  const { detail: volcanoDetail, isLoadingDetail: isLoadingVolcanoDetail } = useVolcanoDetail(
+    selectedHazard ?? userAnalysis?.nearestHazard ?? effectiveHazards[0] ?? null,
+  );
+  const isSelectionExplicit = selectedHazard !== null;
+  const activeHazard: UnifiedHazard | null =
+    selectedHazard ?? userAnalysis?.nearestHazard ?? effectiveHazards[0] ?? null;
+
+  const safeZone = useMemo(() => {
+    if (!activeReferenceCoords || !activeHazard) return null;
+    try {
+      return generateSafeZone(
+        activeReferenceCoords,
+        activeHazard.coordinates,
+        activeHazard.radiusKm,
+        activeHazard.ashPlume,
+      );
+    } catch {
+      return null;
+    }
+  }, [activeReferenceCoords, activeHazard]);
+
+  const activeDistanceKm = useMemo(() => {
+    if (!activeHazard) return null;
+    if (safeZone) return safeZone.userDistanceKm;
+    return ranked.find((entry) => entry.hazard.id === activeHazard.id)?.distanceKm ?? null;
+  }, [safeZone, ranked, activeHazard]);
+
+  const baseRadiusKm = activeHazard
+    ? (hazards.find((hazard) => hazard.id === activeHazard.id)?.radiusKm ?? activeHazard.radiusKm)
+    : 0;
+
+  const article = useMemo(() => {
+    const category: HazardCategory = activeHazard?.category ?? 'GEMPA';
+    return EDUCATION_ARTICLES.find((item) => item.category === category) ?? EDUCATION_ARTICLES[0];
+  }, [activeHazard]);
 
   const pickedRisk = useMemo<UserRiskAnalysis | null>(
     () => (pickedCoords ? analyzeUserRisk(pickedCoords, effectiveHazards) : null),
@@ -1421,6 +1503,10 @@ export function FloatingCard({
     setFormError(null);
     onClearPickedLocation?.();
     setActiveContextKey(`WATCHLIST:${newId}`);
+    const nearest = analyzeUserRisk(pickedCoords, effectiveHazards).nearestHazard;
+    if (nearest) {
+      onSelectHazard(nearest.id);
+    }
   };
 
   /* ----- Turunan Teks & Tema ----- */
@@ -1441,11 +1527,12 @@ export function FloatingCard({
     if (activeDistanceKm === null) {
       return `${CATEGORY_META[activeHazard.category].label} · Radius bahaya ${formatKm(activeHazard.radiusKm)}`;
     }
+    const subjectLabel = isCustomContextActive ? activeAuditTarget.label : 'Anda';
     if (activeDistanceKm <= activeHazard.radiusKm) {
-      return `⚠ Anda ${formatKm(activeHazard.radiusKm - activeDistanceKm)} di dalam zona bahaya · Jarak ${formatKm(activeDistanceKm)}`;
+      return `⚠ ${subjectLabel} ${formatKm(activeHazard.radiusKm - activeDistanceKm)} di dalam zona bahaya · Jarak ${formatKm(activeDistanceKm)}`;
     }
-    return `Jarak ${formatKm(activeDistanceKm)} dari Anda · ${formatKm(activeDistanceKm - activeHazard.radiusKm)} di luar batas bahaya`;
-  }, [activeHazard, activeDistanceKm]);
+    return `Jarak ${formatKm(activeDistanceKm)} dari ${subjectLabel} · ${formatKm(activeDistanceKm - activeHazard.radiusKm)} di luar batas bahaya`;
+  }, [activeHazard, activeDistanceKm, isCustomContextActive, activeAuditTarget.label]);
 
   const simulationImpactSummary = useMemo(() => {
     if (!activeHazard) return 'Tidak ada objek bencana aktif untuk disimulasikan.';
@@ -1990,7 +2077,9 @@ export function FloatingCard({
             >
               <dl className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-2.5">
                 <div>
-                  <dt className="text-[11px] font-medium text-slate-500">Jarak dari Anda</dt>
+                  <dt className="truncate text-[11px] font-medium text-slate-500">
+                    {isCustomContextActive ? `Jarak (${activeAuditTarget.label})` : 'Jarak dari Anda'}
+                  </dt>
                   <dd className="text-xl font-extrabold tabular-nums text-slate-900">
                     {activeDistanceKm !== null ? formatKm(activeDistanceKm) : '—'}
                   </dd>
@@ -2107,7 +2196,8 @@ export function FloatingCard({
                   {safeZone.isUserInsideDangerZone ? (
                     <div className="space-y-1">
                       <p className="font-semibold text-red-700">
-                        Anda berada di dalam radius bahaya. Menjauh ke arah{' '}
+                        {isCustomContextActive ? `Titik "${activeAuditTarget.label}"` : 'Anda'} berada di
+                        dalam radius bahaya. Arah keluar terdekat menuju{' '}
                         <span className="underline">{bearingToCompass(safeZone.escapeBearingDeg)}</span>{' '}
                         sejauh ±{formatKm(safeZone.escapeDistanceKm)}
                         {walkingMinutes !== null ? ` (~${walkingMinutes} menit jalan kaki)` : ''} untuk
@@ -2124,7 +2214,8 @@ export function FloatingCard({
                     </div>
                   ) : (
                     <p className="leading-relaxed text-emerald-800">
-                      Posisi Anda berada{' '}
+                      {isCustomContextActive ? `Titik "${activeAuditTarget.label}"` : 'Posisi Anda'}{' '}
+                      berada{' '}
                       <span className="font-semibold">
                         {formatKm(
                           Math.max(0, (activeDistanceKm ?? safeZone.userDistanceKm) - activeHazard.radiusKm),
@@ -2240,14 +2331,16 @@ export function FloatingCard({
                 <button
                   type="button"
                   onClick={() => {
+                    const effectiveRisk = isCustomContextActive ? activeAuditRisk : userAnalysis;
                     const krbMatchForActive =
-                      userAnalysis?.krbMatch?.hazardId === activeHazard.id
-                        ? userAnalysis.krbMatch
+                      effectiveRisk?.krbMatch?.hazardId === activeHazard.id
+                        ? effectiveRisk.krbMatch
                         : null;
                     const message = buildEmergencyShareMessage({
                       hazard: activeHazard,
-                      userCoords,
-                      userStatus: userAnalysis?.status ?? null,
+                      userCoords: activeReferenceCoords,
+                      locationLabel: isCustomContextActive ? activeAuditTarget.label : null,
+                      userStatus: effectiveRisk?.status ?? null,
                       distanceKm: activeDistanceKm,
                       safeZone,
                       walkingMinutes,
@@ -2276,16 +2369,18 @@ export function FloatingCard({
                 <button
                   type="button"
                   onClick={() => {
+                    const effectiveRisk = isCustomContextActive ? activeAuditRisk : userAnalysis;
                     const message = buildEmergencyShareMessage({
                       hazard: activeHazard,
-                      userCoords,
-                      userStatus: userAnalysis?.status ?? null,
+                      userCoords: activeReferenceCoords,
+                      locationLabel: isCustomContextActive ? activeAuditTarget.label : null,
+                      userStatus: effectiveRisk?.status ?? null,
                       distanceKm: activeDistanceKm,
                       safeZone,
                       walkingMinutes,
                       krbMatch:
-                        userAnalysis?.krbMatch?.hazardId === activeHazard.id
-                          ? userAnalysis.krbMatch
+                        effectiveRisk?.krbMatch?.hazardId === activeHazard.id
+                          ? effectiveRisk.krbMatch
                           : null,
                     });
                     void navigator.clipboard?.writeText(message).then(() => {
@@ -2440,6 +2535,9 @@ export function FloatingCard({
                   onClick={() => {
                     setActiveContextKey('PICKED');
                     onFocusLocation?.(pickedCoords);
+                    if (pickedRisk?.nearestHazard) {
+                      onSelectHazard(pickedRisk.nearestHazard.id);
+                    }
                   }}
                   className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-semibold transition ${
                     activeAuditTarget.key === 'PICKED'
@@ -2464,6 +2562,9 @@ export function FloatingCard({
                     onClick={() => {
                       setActiveContextKey(key);
                       onFocusLocation?.(evaluation.item.coordinates);
+                      if (evaluation.nearestHazard) {
+                        onSelectHazard(evaluation.nearestHazard.id);
+                      }
                     }}
                     className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-semibold transition ${
                       isSelected

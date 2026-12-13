@@ -511,6 +511,8 @@ export interface MapViewProps {
   /** Titik tengah awal [lng, lat]. */
   initialCenter: LngLat;
   userCoords: LngLat | null;
+  /** Koordinat konteks aktif (Lokasi Saya / Titik Pantau / Titik Peta) untuk perhitungan batas zona bahaya. */
+  referenceCoords?: LngLat | null;
   /** Bencana yang radiusnya SUDAH diproses applyRadiusMultiplier. */
   hazards: UnifiedHazard[];
   /** Bencana aktif (terpilih, atau terdekat jika belum memilih), sama seperti di FloatingCard. */
@@ -519,6 +521,7 @@ export interface MapViewProps {
   selectedHazardId: string | null;
   isSafeZoneVisible: boolean;
   watchlist: WatchlistItem[];
+  onSelectWatchlist?: (item: WatchlistItem) => void;
   focusRequest: MapViewFocusRequest | null;
   onSelectHazard: (id: string | null) => void;
   onMapCenterChange: (center: LngLat) => void;
@@ -786,11 +789,13 @@ export function MapView({
   safeZoneFocusNonce = 0,
   initialCenter,
   userCoords,
+  referenceCoords = null,
   hazards,
   selectedHazard,
   selectedHazardId,
   isSafeZoneVisible,
   watchlist,
+  onSelectWatchlist,
   focusRequest,
   onSelectHazard,
   onMapCenterChange,
@@ -824,13 +829,14 @@ export function MapView({
     setSnapshotTarget(null);
   }, [selectedHazardId, isSafeZoneVisible]);
 
+  const effectiveReferenceCoords = referenceCoords ?? userCoords ?? selectedHazard?.coordinates ?? null;
+
   const safeZone = useMemo(() => {
-    if (!selectedHazard) return null;
+    if (!selectedHazard || !effectiveReferenceCoords) return null;
     if (!isSafeZoneVisible && !snapshotTarget) return null;
-    const referenceCoords = userCoords ?? selectedHazard.coordinates;
     try {
       return generateSafeZone(
-        referenceCoords,
+        effectiveReferenceCoords,
         selectedHazard.coordinates,
         selectedHazard.radiusKm,
         selectedHazard.ashPlume,
@@ -838,11 +844,11 @@ export function MapView({
     } catch {
       return null;
     }
-  }, [isSafeZoneVisible, snapshotTarget, userCoords, selectedHazard]);
+  }, [isSafeZoneVisible, snapshotTarget, effectiveReferenceCoords, selectedHazard]);
 
   const zoneKey =
-    safeZone && selectedHazard
-      ? `${selectedHazard.id}:${selectedHazard.radiusKm.toFixed(3)}:${safeZone.isUserInsideDangerZone ? 'in' : 'out'}:${safeZone.escapeBearingDeg.toFixed(1)}`
+    safeZone && selectedHazard && effectiveReferenceCoords
+      ? `${selectedHazard.id}:${selectedHazard.radiusKm.toFixed(3)}:${effectiveReferenceCoords[0].toFixed(5)},${effectiveReferenceCoords[1].toFixed(5)}:${safeZone.isUserInsideDangerZone ? 'in' : 'out'}:${safeZone.escapeBearingDeg.toFixed(1)}`
       : null;
 
   const ashPlumeAnalysis = useMemo(
@@ -1049,13 +1055,20 @@ export function MapView({
           );
         })}
 
-        {/* Marker watchlist keluarga */}
+        {/* Marker watchlist keluarga (klik untuk memilih titik pantau & bencana terdekatnya) */}
         {watchlistEvaluations.map((evaluation) => (
           <Marker
             key={evaluation.item.id}
             position={toLatLng(evaluation.item.coordinates)}
             icon={getWatchIcon(evaluation.status)}
-          />
+            eventHandlers={{
+              click: () => onSelectWatchlist?.(evaluation.item),
+            }}
+          >
+            <Tooltip direction="top" offset={[0, -16]}>
+              Pantau: {evaluation.item.label} ({evaluation.status})
+            </Tooltip>
+          </Marker>
         ))}
 
         {pickedCoords ? (

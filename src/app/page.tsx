@@ -204,6 +204,8 @@ export default function HomePage() {
   const [isPickingLocation, setIsPickingLocation] = useState(false);
   const [pickedCoords, setPickedCoords] = useState<LngLat | null>(null);
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
+  const [activeReferenceCoords, setActiveReferenceCoords] = useState<LngLat | null>(null);
+  const [externalWatchlistId, setExternalWatchlistId] = useState<string | null>(null);
   const [focusRequest, setFocusRequest] = useState<MapViewFocusRequest | null>(null);
 
   const [hazards, setHazards] = useState<UnifiedHazard[]>([]);
@@ -564,7 +566,17 @@ export default function HomePage() {
         selectedHazard={activeHazard}
         selectedHazardId={selectedHazardId}
         isSafeZoneVisible={isSafeZoneVisible}
+        referenceCoords={activeReferenceCoords ?? userCoords}
         watchlist={watchlist}
+        onSelectWatchlist={(item) => {
+          setExternalWatchlistId(item.id);
+          setActiveReferenceCoords(item.coordinates);
+          setFocusRequest((prev) => ({ coordinates: item.coordinates, nonce: (prev?.nonce ?? 0) + 1 }));
+          const nearest = analyzeUserRisk(item.coordinates, effectiveHazards).nearestHazard;
+          if (nearest) {
+            setSelectedHazardId(nearest.id);
+          }
+        }}
         focusRequest={focusRequest}
         safeZoneFocusNonce={safeZoneFocusNonce}
         onSelectHazard={setSelectedHazardId}
@@ -630,6 +642,8 @@ export default function HomePage() {
         onOpenEducation={handleOpenEducationFromCard}
         onWatchlistChange={handleWatchlistChange}
         onFocusLocation={handleFocusLocation}
+        externalSelectedWatchlistId={externalWatchlistId}
+        onActiveReferenceCoordsChange={setActiveReferenceCoords}
         isLoading={isLoading}
       />
 

@@ -78,10 +78,11 @@ function parseCoord(raw: string | null | undefined, fallback: number, min: numbe
 
 function compassToBearingDeg(label: string): number {
   const lower = label.toLowerCase();
-  if (lower.includes('timur laut')) return 45;
-  if (lower.includes('tenggara')) return 135;
+  if (lower.includes('barat barat laut')) return 292.5;
   if (lower.includes('barat daya')) return 225;
   if (lower.includes('barat laut')) return 315;
+  if (lower.includes('timur laut')) return 45;
+  if (lower.includes('tenggara')) return 135;
   if (lower.includes('utara')) return 0;
   if (lower.includes('timur')) return 90;
   if (lower.includes('selatan')) return 180;
@@ -247,7 +248,7 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
   });
 
   const distanceKm = clampText(searchParams.get('d') ?? searchParams.get('dist'), '', 12);
-  const rawDirection = clampText(searchParams.get('dir'), '', 22);
+  const rawDirection = clampText(searchParams.get('dir'), '', 26);
   const escapeKm = clampText(searchParams.get('esc'), '', 12);
   const walkMin = clampText(searchParams.get('walk'), '', 8);
 
@@ -261,6 +262,16 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
   const hazardLng = matchedHazard
     ? matchedHazard.coordinates[0]
     : parseCoord(searchParams.get('hlng'), 107.6191, -180, 180);
+
+  const pointLatRaw = Number.parseFloat(searchParams.get('plat') ?? 'NaN');
+  const pointLngRaw = Number.parseFloat(searchParams.get('plng') ?? 'NaN');
+  const hasWatchedPoint =
+    Number.isFinite(pointLatRaw) &&
+    Number.isFinite(pointLngRaw) &&
+    pointLatRaw >= -90 &&
+    pointLatRaw <= 90 &&
+    pointLngRaw >= -180 &&
+    pointLngRaw <= 180;
 
   const bearingDegRaw = Number.parseFloat(searchParams.get('bearing') ?? 'NaN');
   const escapeBearingDeg = Number.isFinite(bearingDegRaw)
@@ -289,6 +300,7 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
   const zoom = Math.max(7, Math.min(14, Math.floor(Number.isFinite(rawZoom) ? rawZoom : 11)));
   const mpp = metersPerPixel(hazardLat, zoom);
 
+  const viewCenterTile = latLngToTileFraction(hazardLat, hazardLng, zoom);
   const hx = Math.round(mapW / 2);
   const hy = Math.round(mapH / 2);
 
@@ -306,9 +318,24 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
   const ashTipX = Math.round(hx + ashReachR * Math.cos(ashAxisRad));
   const ashTipY = Math.round(hy + ashReachR * Math.sin(ashAxisRad));
 
-  // Vektor menjauh keluar batas bahaya (hanya dirender jika lokasi berada di dalam radius bahaya)
-  const exitX = Math.round(hx + (dangerR + 18) * Math.cos(escapeBearingRad));
-  const exitY = Math.round(hy + (dangerR + 18) * Math.sin(escapeBearingRad));
+  // Koordinat piksel titik pantau (jika berada dalam bingkai peta)
+  let px = hx;
+  let py = hy;
+  let isWatchedPointInFrame = false;
+  if (hasWatchedPoint) {
+    const pTile = latLngToTileFraction(pointLatRaw, pointLngRaw, zoom);
+    const candX = Math.round(hx + (pTile.tx - viewCenterTile.tx) * 256);
+    const candY = Math.round(hy + (pTile.ty - viewCenterTile.ty) * 256);
+    if (candX >= 40 && candX <= mapW - 40 && candY >= 50 && candY <= mapH - 50) {
+      px = candX;
+      py = candY;
+      isWatchedPointInFrame = true;
+    }
+  }
+
+  // Titik keluar terdekat di perimeter luar bahaya sesuai arah bearing sebenarnya
+  const exitX = Math.round(hx + (dangerR + 12) * Math.cos(escapeBearingRad));
+  const exitY = Math.round(hy + (dangerR + 12) * Math.sin(escapeBearingRad));
 
   const tiles = await fetchBasemapTiles(hazardLat, hazardLng, zoom, mapW, mapH);
   const sevTheme = SEVERITY_PALETTE[severity];
@@ -428,12 +455,12 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
               strokeWidth="4.5"
             />
 
-            {/* Vektor Menjauh (hanya ditampilkan jika lokasi berada di dalam zona bahaya) */}
+            {/* Vektor Menjauh dari Titik Pantau ke Batas Keluar Terdekat */}
             {isInsideDanger ? (
               <>
                 <line
-                  x1={hx}
-                  y1={hy}
+                  x1={px}
+                  y1={py}
                   x2={exitX}
                   y2={exitY}
                   stroke="#15803d"
@@ -449,6 +476,21 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
                   strokeWidth="4"
                 />
                 <circle cx={exitX} cy={exitY} r="5" fill="#ffffff" />
+              </>
+            ) : null}
+
+            {/* Pin Titik Pantau (jika berada di dalam bingkai peta) */}
+            {isWatchedPointInFrame ? (
+              <>
+                <circle
+                  cx={px}
+                  cy={py}
+                  r="16"
+                  fill="#2563eb"
+                  stroke="#ffffff"
+                  strokeWidth="4"
+                />
+                <circle cx={px} cy={py} r="5" fill="#ffffff" />
               </>
             ) : null}
 
@@ -724,7 +766,7 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
                 </span>
               </div>
 
-              {/* Kartu 4: Arah Menjauh / Status Perimeter */}
+              {/* Kartu 4: Arah Keluar Terdekat / Status Perimeter */}
               <div
                 style={{
                   flex: 1,
@@ -738,7 +780,7 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
                 }}
               >
                 <span style={{ fontSize: '17px', fontWeight: 600, color: '#94a3b8' }}>
-                  {isInsideDanger ? 'Arah Menjauh Terdekat' : 'Status Perimeter Bahaya'}
+                  {isInsideDanger ? 'Arah Keluar Terdekat' : 'Status Perimeter Bahaya'}
                 </span>
                 <span style={{ fontSize: '26px', fontWeight: 800, color: '#4ade80' }}>
                   {isInsideDanger
