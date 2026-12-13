@@ -16,7 +16,9 @@
 | **Ketua Tim** | Ammar Zahran Syafiq |
 | **Perguruan Tinggi** | Telkom University (Jl. Telekomunikasi No. 1, Dayeuhkolot, Kab. Bandung, Jawa Barat 40257) |
 | **Kompetisi** | MAGMA API Hackathon 2026 — Pusat Vulkanologi dan Mitigasi Bencana Geologi (PVMBG) |
-| **Repositori Kode Sumber** | `https://github.com/ammarzhrn/sigap-magma`|
+| **Repositori Kode Sumber** | `https://github.com/ammarzahran/sigap-magma` *(sesuaikan dengan URL repositori Anda)* |
+| **Tautan Demo Aplikasi (HTTPS)** | *(Isi dengan URL deployment HTTPS Anda)* |
+| **Video Demonstrasi** | *(Isi dengan tautan video demonstrasi aplikasi)* |
 
 ---
 
@@ -71,6 +73,11 @@
 
 ### J. Arsitektur Offline-First (PWA)
 - Mendukung instalasi langsung ke layar utama Android maupun iOS (*Progressive Web App*) serta dukungan luring melalui **Service Worker** (`public/sw.js`) untuk menyimpan *app shell*, data kebencanaan terakhir (ditandai status `LURING` beserta cap waktu pembaruan), dan hingga **450 *tile* peta**.
+
+### K. Catatan Kondisi *Deployed* (HTTPS & Layanan Eksternal)
+- **Share WhatsApp & Pratinjau (`/api/og`):** Fitur *share* WhatsApp dan pratinjau kartu peta dinamis (`/api/og`) bergantung pada aplikasi yang sudah *deployed* di domain publik HTTPS (`NEXT_PUBLIC_SITE_URL` / `VERCEL_PROJECT_PRODUCTION_URL`); di `localhost` tautan dan pratinjau tidak dapat diakses dari jaringan luar.
+- **GPS & PWA:** Akses lokasi peramban (`Geolocation`) dan fitur instalasi PWA penuh bergantung pada konteks aman (**HTTPS** atau `localhost`) serta izin pengguna.
+- **Ketergantungan Layanan Eksternal:** Rute jalan darat (**OSRM**), *tile* peta dasar/pratinjau, **WMS PVMBG**, serta data pelengkap (**BMKG** & **USGS**) bergantung pada konektivitas dan ketersediaan layanan eksternal; saat terganggu atau *offline*, aplikasi memakai *cache* lokal atau menampilkan status ketersediaan sumber.
 
 ---
 
@@ -171,9 +178,9 @@ Sesuai **Bagian 9 Lampiran Ketentuan Teknis dan Keamanan MAGMA API Hackathon 202
    MAGMA_API_BASE_URL=https://magma.esdm.go.id/api/v1
    MAGMA_APP_ID=isi_app_id_tim_anda
    MAGMA_SECRET_KEY=isi_secret_key_tim_anda
-   # Opsional jika menggunakan bearer token statis atau domain publik khusus:
+   # Opsional (bearer token statis / domain publik khusus):
    # MAGMA_BEARER_TOKEN=
-   # NEXT_PUBLIC_SITE_URL=[https://domain-produksi-anda.example](https://domain-produksi-anda.example)
+   # NEXT_PUBLIC_SITE_URL=https://domain-produksi-anda.example
    ```
 
 4. **Jalankan server pengembangan (*development*):**
@@ -184,7 +191,9 @@ Sesuai **Bagian 9 Lampiran Ketentuan Teknis dan Keamanan MAGMA API Hackathon 202
 
 5. **Lint, bangun versi produksi (*production build*) & audit keamanan:**
    ```bash
-   npm run lint (*production build*) & audit keamanan:**
+   npm run lint
+   npm run build
+   ``` (*production build*) & audit keamanan:**
    ```bash
    npm run build
    npm run start
