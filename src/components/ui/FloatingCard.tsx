@@ -927,6 +927,27 @@ export interface FloatingCardProps {
   lastUpdatedAt?: string | null;
 }
 
+function formatHazardRecordedTimestamp(hazard: UnifiedHazard | null): string | null {
+  if (!hazard?.updatedAt) return null;
+  const parsed = Date.parse(hazard.updatedAt);
+  if (!Number.isFinite(parsed)) return null;
+  const sourceAgency =
+    hazard.source === 'BMKG'
+      ? 'BMKG'
+      : hazard.source === 'USGS'
+        ? 'USGS'
+        : 'PVMBG';
+  const formatted = new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Jakarta',
+  }).format(new Date(parsed));
+  return `Tercatat ${sourceAgency} · ${formatted} WIB`;
+}
+
 export function FloatingCard({
   userCoords,
   mapCenter,
@@ -1696,6 +1717,13 @@ export function FloatingCard({
               >
                 {headerScentText}
               </p>
+
+              {formatHazardRecordedTimestamp(activeHazard) ? (
+                <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-medium tabular-nums text-slate-500">
+                  <Calendar className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                  <span>{formatHazardRecordedTimestamp(activeHazard)}</span>
+                </p>
+              ) : null}
             </div>
           </div>
               </div>

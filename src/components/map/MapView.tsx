@@ -303,6 +303,7 @@ interface CameraControllerProps {
   selectedHazardId: string | null;
   hazards: UnifiedHazard[];
   focusRequest: MapViewFocusRequest | null;
+  safeZoneFocusNonce?: number;
   onSelectHazard: (id: string | null) => void;
   onMapCenterChange: (center: LngLat) => void;
   isPickingLocation?: boolean;
@@ -317,6 +318,7 @@ function CameraController({
   selectedHazardId,
   hazards,
   focusRequest,
+  safeZoneFocusNonce = 0,
   onSelectHazard,
   onMapCenterChange,
   isPickingLocation,
@@ -388,7 +390,7 @@ function CameraController({
     flyToHazard(map, hazard);
   }, [map, selectedHazardId, hazards]);
 
-  // Permintaan fokus eksternal (mis. klik lokasi watchlist).
+  // Permintaan fokus eksternal (mis. klik lokasi pantauan).
   useEffect(() => {
     if (!focusRequest) return;
     flyToWithInsets(
@@ -397,6 +399,17 @@ function CameraController({
       Math.max(map.getZoom(), WATCH_FOCUS_ZOOM),
     );
   }, [map, focusRequest]);
+
+  // Fokus kamera ke titik bencana saat tombol Zona Aman diaktifkan.
+  useEffect(() => {
+    if (!safeZoneFocusNonce) return;
+    const targetId = selectedHazardIdRef.current;
+    if (!targetId) return;
+    const hazard = hazardsRef.current.find((item) => item.id === targetId);
+    if (!hazard) return;
+    lastFlownHazardKeyRef.current = `${hazard.id}:${hazard.coordinates[0]}:${hazard.coordinates[1]}`;
+    flyToHazard(map, hazard);
+  }, [map, safeZoneFocusNonce]);
 
   // Framing sementara saat capture snapshot WhatsApp agar titik bencana + zona aman tepat di tengah
   useEffect(() => {
@@ -460,6 +473,7 @@ function CameraController({
 /* -------------------------------------------------------------------------- */
 
 export interface MapViewProps {
+  safeZoneFocusNonce?: number;
   /** Titik tengah awal [lng, lat]. */
   initialCenter: LngLat;
   userCoords: LngLat | null;
@@ -735,6 +749,7 @@ function PvmbgWmsFeatureCard({ active }: { active: boolean }) {
   );
 }
 export function MapView({
+  safeZoneFocusNonce = 0,
   initialCenter,
   userCoords,
   hazards,
@@ -860,6 +875,7 @@ export function MapView({
           selectedHazardId={selectedHazardId}
           hazards={hazards}
           focusRequest={focusRequest}
+          safeZoneFocusNonce={safeZoneFocusNonce}
           onSelectHazard={onSelectHazard}
           onMapCenterChange={onMapCenterChange}
                 isPickingLocation={isPickingLocation}

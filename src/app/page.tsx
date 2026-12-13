@@ -194,6 +194,7 @@ export default function HomePage() {
   const [radiusMultiplier, setRadiusMultiplier] = useState(1);
   const [selectedHazardId, setSelectedHazardId] = useState<string | null>(null);
   const [isSafeZoneVisible, setIsSafeZoneVisible] = useState(false);
+  const [safeZoneFocusNonce, setSafeZoneFocusNonce] = useState(0);
   const [isCardExpanded, setIsCardExpanded] = useState(false);
   const [lightboxSlideIndex, setLightboxSlideIndex] = useState<number | null>(null);
   const [isEducationOpen, setIsEducationOpen] = useState(false);
@@ -480,12 +481,21 @@ export default function HomePage() {
   const handleSafeZoneVisibleChange = useCallback(
     (visible: boolean): void => {
       setIsSafeZoneVisible(visible);
+      if (visible && activeHazard) {
+        if (selectedHazardId !== activeHazard.id) {
+          setSelectedHazardId(activeHazard.id);
+        }
+        if (typeof window !== 'undefined' && !window.matchMedia('(min-width: 768px)').matches) {
+          setIsCardExpanded(false);
+        }
+        setSafeZoneFocusNonce((prev) => prev + 1);
+      }
       showToast(
         visible ? 'Areal Zona Aman dan arah evakuasi ditampilkan.' : 'Areal Zona Aman disembunyikan.',
         visible ? 'success' : 'info',
       );
     },
-    [showToast],
+    [activeHazard, selectedHazardId, showToast],
   );
 
   const handleWatchlistChange = useCallback(
@@ -560,6 +570,7 @@ export default function HomePage() {
         isSafeZoneVisible={isSafeZoneVisible}
         watchlist={watchlist}
         focusRequest={focusRequest}
+        safeZoneFocusNonce={safeZoneFocusNonce}
         onSelectHazard={setSelectedHazardId}
         onMapCenterChange={setMapCenter}
         isPickingLocation={isPickingLocation}
