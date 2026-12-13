@@ -25,6 +25,10 @@ import {
   Route,
   Search,
   Share2,
+  Siren,
+  Square,
+  Volume2,
+  Wind,
   ShieldAlert,
   SlidersHorizontal,
   Trash2,
@@ -34,7 +38,8 @@ import type { GeohazardLocationAudit } from '@/types/magmaPublic';
 import type { VolcanoDetailBundle, VolcanoLiveObservation } from '@/types/magmaLive';
 import { useHazardVisuals, useVolcanoDetail } from '@/hooks/useHazardVisuals';
 import { EDUCATION_ARTICLES } from '@/data/education';
-import { analyzeUserRisk, evaluateWatchlist, generateSafeZone } from '@/lib/spatialEngine';
+import { analyzeUserRisk, buildAshPlumeAnalysis, evaluateWatchlist, generateSafeZone } from '@/lib/spatialEngine';
+import { speakVoiceGuidance, startRescueWhistle, stopRescueWhistle, stopVoiceGuidance } from '@/lib/survivalAudio';
 import type {
   HazardCategory,
   HazardSeverity,
@@ -1014,6 +1019,20 @@ export function FloatingCard({
 
   const [hasCopiedShare, setHasCopiedShare] = useState(false);
   const [shareToast, setShareToast] = useState<string | null>(null);
+  const [isSpeakingGuidance, setIsSpeakingGuidance] = useState(false);
+  const [isWhistleActive, setIsWhistleActive] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      stopVoiceGuidance();
+      stopRescueWhistle();
+    };
+  }, []);
+
+  useEffect(() => {
+    stopVoiceGuidance();
+    setIsSpeakingGuidance(false);
+  }, [selectedHazardId, viewMode]);
 
   // Auto-select hazard jika pengguna membuka tautan /?hazard=... dari WhatsApp
   useEffect(() => {
@@ -1946,6 +1965,49 @@ export function FloatingCard({
                   : 'Tampilkan Zona Aman & Arah Evakuasi'}
               </button>
 
+              {activeHazard.category === 'GUNUNG_API' && activeHazard.ashPlume ? (() => {
+                const ashAnalysis = buildAshPlumeAnalysis(activeHazard, userCoords);
+                const plume = activeHazard.ashPlume;
+                if (!ashAnalysis || !plume) return null;
+                return (
+                  <div
+                    className={`rounded-xl border p-3 text-xs ${
+                      ashAnalysis.isUserInAshSector
+                        ? 'border-amber-400 bg-amber-50/95 text-amber-950'
+                        : 'border-stone-200 bg-stone-50/90 text-slate-800'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-amber-900">
+                        <Wind className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+                        Sektor Sebaran Abu VONA
+                      </span>
+                      {plume.colorCode ? (
+                        <span className="rounded-md bg-amber-900/10 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-amber-950">
+                          VONA {plume.colorCode}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mt-1.5 leading-relaxed">
+                      Arah angin dominan menuju <span className="font-bold">{plume.directionLabelId}</span>
+                      {plume.ashHeightAsl
+                        ? ` · Ketinggian kolom abu ${plume.ashHeightAsl.toLocaleString('id-ID')} mdpl`
+                        : ''}
+                      .
+                    </p>
+                    {ashAnalysis.isUserInAshSector && ashAnalysis.matchedZone ? (
+                      <p className="mt-1.5 rounded-lg bg-amber-100/90 px-2.5 py-1.5 font-semibold text-amber-950">
+                        Posisi Anda berada di {ashAnalysis.matchedZone.label} ({ashAnalysis.distanceFromVentKm} km dari puncak). Siapkan masker N95 dan tutup sumber air bersih.
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-[11px] text-slate-600">
+                        Sektor kerucut abu telah diproyeksikan pada peta dari kawah menuju arah {plume.directionLabelId}.
+                      </p>
+                    )}
+                  </div>
+                );
+              })() : null}
+
               {safeZone ? (
                 <div className="rounded-xl bg-slate-50 p-2.5 text-xs text-slate-700">
                   {safeZone.isUserInsideDangerZone && walkingMinutes !== null ? (
@@ -1961,6 +2023,96 @@ export function FloatingCard({
                   )}
                 </div>
               ) : null}
+
+              {/* Zero-Signal Survival Mode: Panduan Suara Offline & Peluit SAR 3 kHz */}
+              <div
+                className={`rounded-xl border p-2.5 ${
+                  !isLive
+                    ? 'border-amber-300 bg-amber-50/80'
+                    : 'border-slate-200/90 bg-slate-50/80'
+                }`}
+              >
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wide text-slate-600">
+                    {!isLive ? 'Mode Darurat Luring Aktif' : 'Bantuan Aksesibilitas & Darurat'}
+                  </span>
+                  <span className="font-mono text-[10px] font-semibold text-slate-500">
+                    100% Luring
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={isSpeakingGuidance}
+                    onClick={() => {
+                      if (isSpeakingGuidance) {
+                        stopVoiceGuidance();
+                        setIsSpeakingGuidance(false);
+                        return;
+                      }
+                      const ashInfo =
+                        activeHazard.category === 'GUNUNG_API' && activeHazard.ashPlume
+                          ? `Perhatian sebaran abu vulkanik mengarah ke ${activeHazard.ashPlume.directionLabelId}. `
+                          : '';
+                      const navInfo = safeZone
+                        ? safeZone.isUserInsideDangerZone
+                          ? `Anda berada di dalam radius bahaya. Segera evakuasi ke arah ${bearingToCompass(safeZone.escapeBearingDeg)} sejauh ${safeZone.escapeDistanceKm} kilometer. `
+                          : `Posisi Anda berada di luar radius bahaya pada jarak ${activeDistanceKm ?? safeZone.userDistanceKm} kilometer. `
+                        : '';
+                      const script = `Status ${activeHazard.title}, tingkat ${activeHazard.severity}. ${navInfo}${ashInfo}${mitigationSteps[0] ?? activeHazard.advice}`;
+                      const started = speakVoiceGuidance(script, {
+                        onEnd: () => setIsSpeakingGuidance(false),
+                        onError: () => setIsSpeakingGuidance(false),
+                      });
+                      setIsSpeakingGuidance(started);
+                    }}
+                    className={`flex h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                      isSpeakingGuidance
+                        ? 'border-sky-600 bg-sky-600 text-white'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {isSpeakingGuidance ? (
+                      <>
+                        <Square className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        Hentikan Suara
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 className="h-3.5 w-3.5 shrink-0 text-sky-600" aria-hidden="true" />
+                        Bacakan Panduan
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-pressed={isWhistleActive}
+                    onClick={() => {
+                      if (isWhistleActive) {
+                        stopRescueWhistle();
+                        setIsWhistleActive(false);
+                        return;
+                      }
+                      const started = startRescueWhistle();
+                      setIsWhistleActive(started);
+                    }}
+                    className={`flex h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 ${
+                      isWhistleActive
+                        ? 'border-red-600 bg-red-600 text-white animate-pulse'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-red-50 hover:text-red-700'
+                    }`}
+                  >
+                    <Siren className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {isWhistleActive ? 'Matikan Peluit SAR' : 'Peluit SAR 3 kHz'}
+                  </button>
+                </div>
+                {userCoords ? (
+                  <p className="mt-2 font-mono text-[10px] text-slate-500">
+                    Koordinat SOS (WGS84): {userCoords[1].toFixed(5)}°, {userCoords[0].toFixed(5)}°
+                  </p>
+                ) : null}
+              </div>
 
               {/* Bagikan WhatsApp & Salin */}
               <div className="grid grid-cols-[1fr_auto] gap-2">

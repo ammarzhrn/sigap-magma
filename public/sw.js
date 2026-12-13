@@ -1,108 +1,133 @@
 /**
  * Sigap Magma - Service Worker
- * Progressive Web App support for offline access
- * 
- * ⚠️ JANGAN UBAH CONFIGURASI CACHE_VERSION tanpa alasan
+ * Mendukung cold-boot offline (pembukaan aplikasi dari nol tanpa koneksi internet)
+ * serta pembaruan instan saat rilis baru tersedia.
  */
 
-const CACHE_VERSION = 'v1.0.0';
-const CACHE_NAME = `sigap-magma-${CACHE_VERSION}`;
+const CACHE_VERSION = 'v2.1.0';
+const STATIC_CACHE = `sigap-magma-static-${CACHE_VERSION}`;
+const RUNTIME_CACHE = `sigap-magma-runtime-${CACHE_VERSION}`;
 
-// Asset yang harus di-cache untuk offline access
-const ASSETS_TO_CACHE = [
+const CORE_SHELL_ASSETS = [
   '/',
-  '/favicon.ico',
-  '/logo.svg',
-  '/globals.css',
+  '/laporan',
   '/manifest.json',
-  // Icons yang akan di-deploy
-  '/favicon-192x192.png',
-  '/favicon-512x512.png',
+  '/favicon.ico',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/apple-touch-icon.png',
+  '/sigap-magma-icon.svg',
 ];
 
-/**
- * Install event - pre-cache semua asset statis
- */
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => {
-        return cache.addAll(ASSETS_TO_CACHE);
-      })
-      .then(() => self.skipWaiting())
+    caches
+      .open(STATIC_CACHE)
+      .then((cache) =>
+        Promise.allSettled(
+          CORE_SHELL_ASSETS.map((asset) =>
+            cache.add(new Request(asset, { cache: 'reload' })).catch(() => null),
+          ),
+        ),
+      )
+      .then(() => self.skipWaiting()),
   );
 });
 
-/**
- * Activate event - clean up old caches
- */
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames.map((cacheName) => {
-          // Hapus cache lama yang bukan yang baru
-          if (cacheName !== CACHE_NAME && cacheName.startsWith('sigap-magma-')) {
-            return caches.delete(cacheName);
-          }
-        })
-      );
-    }).then(() => self.clients.claim())
+    caches
+      .keys()
+      .then((cacheNames) =>
+        Promise.all(
+          cacheNames.map((name) => {
+            if (
+              name.startsWith('sigap-magma-') &&
+              name !== STATIC_CACHE &&
+              name !== RUNTIME_CACHE
+            ) {
+              return caches.delete(name);
+            }
+            return Promise.resolve(false);
+          }),
+        ),
+      )
+      .then(() => self.clients.claim()),
   );
 });
 
-/**
- * Fetch event - cache-first untuk statis
- */
 self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
-  
-  // Untuk request yang di dalam origin yang sama
-  if (url.origin === self.location.origin) {
-    // Cache-first untuk CSS, JS, gambar, dan asset statis
-    if (
-      event.request.destination === 'script' ||
-      event.request.destination === 'style' ||
-      event.request.destination === 'image'
-    ) {
-      event.respondWith(
-        caches.match(event.request)
-          .then((response) => {
-            // Return cache jika ada
-            if (response) {
-              return response;
-            }
-            // Kalau tidak ada, fetch dari network
-            return fetch(event.request).then((networkResponse) => {
-              // Cache hasil network request
-              return caches.open(CACHE_NAME).then((cache) => {
-                cache.put(event.request, networkResponse.clone());
-                return networkResponse;
-              });
-            });
-          })
-          .catch(() => {
-            // Fallback untuk kasus offline total
-            if (event.request.destination === 'document') {
-              return caches.match('/');
-            }
-          })
-      );
-      return;
-    }
+  const { request } = event;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // 1. Navigasi dokumen HTML (/ dan /laporan): Network-first dengan fallback cache shell
+  if (request.mode === 'navigate' || request.destination === 'document') {
+    event.respondWith(
+      fetch(request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.ok) {
+            const copy = networkResponse.clone();
+            caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy));
+          }
+          return networkResponse;
+        })
+        .catch(async () => {
+          const cachedExact = await caches.match(request);
+          if (cachedExact) return cachedExact;
+          const cachedRoot = await caches.match('/');
+          return cachedRoot || Response.error();
+        }),
+    );
+    return;
   }
-  
-  // Untuk semua request lain, gunakan network-first
+
+  // 2. API data kebencanaan (/api/hazards & /api/magma/*): Network-first + fallback snapshot SW
+  if (url.pathname.startsWith('/api/')) {
+    event.respondWith(
+      fetch(request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.ok) {
+            const copy = networkResponse.clone();
+            caches.open(RUNTIME_CACHE).then((cache) => cache.put(request, copy));
+          }
+          return networkResponse;
+        })
+        .catch(async () => {
+          const cachedApi = await caches.match(request);
+          if (cachedApi) return cachedApi;
+          return new Response(
+            JSON.stringify({ error: 'Offline mode: menunggu koneksi internet.' }),
+            {
+              status: 503,
+              headers: { 'Content-Type': 'application/json' },
+            },
+          );
+        }),
+    );
+    return;
+  }
+
+  // 3. Bundel JS/CSS/Font/Gambar lokal (_next/static/*, icon, dll.): Cache-first + background refresh
   event.respondWith(
-    fetch(event.request).catch(() => {
-      return caches.match(event.request);
-    })
+    caches.match(request).then((cached) => {
+      const networkFetch = fetch(request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.ok) {
+            const copy = networkResponse.clone();
+            caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy));
+          }
+          return networkResponse;
+        })
+        .catch(() => cached);
+
+      return cached || networkFetch;
+    }),
   );
 });
 
-/**
- * Message event - handle runtime messaging untuk cache invalidation
- */
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();

@@ -14,7 +14,7 @@ import {
   useMapEvents,
 } from 'react-leaflet';
 import { Layers, LocateFixed, Minus, Plus } from 'lucide-react';
-import { evaluateWatchlist, generateSafeZone } from '@/lib/spatialEngine';
+import { buildAshPlumeAnalysis, evaluateWatchlist, generateSafeZone } from '@/lib/spatialEngine';
 import type {
   HazardCategory,
   HazardSeverity,
@@ -119,6 +119,48 @@ const KRB_STYLE: Record<KrbLevel, PathOptions> = {
     fillOpacity: 0.28,
   },
 };
+
+const ASH_ZONE_STYLE: Record<'NEAR' | 'MID' | 'FAR', PathOptions> = {
+  NEAR: {
+    color: '#7c2d12',
+    weight: 1.75,
+    opacity: 0.9,
+    fillColor: '#9a3412',
+    fillOpacity: 0.34,
+  },
+  MID: {
+    color: '#b45309',
+    weight: 1.5,
+    opacity: 0.85,
+    fillColor: '#d97706',
+    fillOpacity: 0.22,
+  },
+  FAR: {
+    color: '#78716c',
+    weight: 1.5,
+    opacity: 0.8,
+    fillColor: '#a8a29e',
+    fillOpacity: 0.16,
+    dashArray: '5 5',
+  },
+};
+
+const ASH_AXIS_STYLE: PathOptions = {
+  color: '#7c2d12',
+  weight: 2.5,
+  opacity: 0.85,
+  dashArray: '6 6',
+  interactive: false,
+};
+
+function getAshTipIcon(directionLabel: string): L.DivIcon {
+  return L.divIcon({
+    className: 'sigap-divicon',
+    html: `<div style="display:inline-flex;align-items:center;gap:4px;background:rgba(124,45,18,0.92);color:#fff;font-size:10px;font-weight:700;padding:3px 8px;border-radius:9999px;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,0.28);border:1px solid rgba(255,255,255,0.25);">💨 Abu VONA → ${directionLabel}</div>`,
+    iconSize: new L.Point(140, 24),
+    iconAnchor: new L.Point(70, 12),
+  });
+}
 
 const DANGER_ZONE_STYLE: PathOptions = {
   color: '#dc2626',
@@ -812,6 +854,11 @@ export function MapView({
       ? `${selectedHazard.id}:${selectedHazard.radiusKm.toFixed(3)}:${userCoords[0].toFixed(6)},${userCoords[1].toFixed(6)}`
       : null;
 
+  const ashPlumeAnalysis = useMemo(
+    () => (selectedHazard ? buildAshPlumeAnalysis(selectedHazard, userCoords) : null),
+    [selectedHazard, userCoords],
+  );
+
   const watchlistEvaluations = useMemo(
     () => evaluateWatchlist(watchlist, hazards),
     [watchlist, hazards],
@@ -887,6 +934,42 @@ export function MapView({
                 isPickingLocation={isPickingLocation}
         onPickLocation={onPickLocation}
       />
+
+        {/* Proyeksi Sektor Sebaran Abu Vulkanik VONA PVMBG */}
+        {ashPlumeAnalysis && selectedHazard ? (
+          <>
+            {ashPlumeAnalysis.zones
+              .slice()
+              .reverse()
+              .map((zone) => (
+                <GeoJSON
+                  key={`ash-${selectedHazard.id}-${zone.id}-${ashPlumeAnalysis.plume.bearingDeg}`}
+                  data={zone.geometry}
+                  style={ASH_ZONE_STYLE[zone.id]}
+                >
+                  <Tooltip sticky>
+                    <div className="text-xs">
+                      <p className="font-bold">{zone.label}</p>
+                      <p className="text-[11px] opacity-80">
+                        {zone.rangeLabel} · Arah {ashPlumeAnalysis.plume.directionLabelId}
+                      </p>
+                    </div>
+                  </Tooltip>
+                </GeoJSON>
+              ))}
+            <GeoJSON
+              key={`ash-axis-${selectedHazard.id}-${ashPlumeAnalysis.plume.bearingDeg}`}
+              data={ashPlumeAnalysis.centerLine}
+              style={ASH_AXIS_STYLE}
+            />
+            <Marker
+              key={`ash-tip-${selectedHazard.id}-${ashPlumeAnalysis.plume.bearingDeg}`}
+              position={toLatLng(ashPlumeAnalysis.tipCoords)}
+              icon={getAshTipIcon(ashPlumeAnalysis.plume.directionLabelId)}
+              interactive={false}
+            />
+          </>
+        ) : null}
 
         {/* Poligon Kawasan Rawan Bencana (KRB I/II/III) dari PVMBG jika tersedia */}
         {selectedHazard?.krbZones?.map((zone) => (

@@ -48,6 +48,43 @@ export interface SeismicDataPoint {
   count: number;
 }
 
+export interface VolcanicAshPlumeData {
+  /** Arah pergerakan abu dari field resmi VONA vch_other (mis. "Ash cloud moving to west"). */
+  rawDirectionText: string;
+  /** Label arah mata angin dalam Bahasa Indonesia (mis. "Barat", "Tenggara – Selatan"). */
+  directionLabelId: string;
+  /** Azimut arah angin bergerak (derajat searah jarum jam dari Utara, 0..360). */
+  bearingDeg: number;
+  /** Sudut lebar sektor sebaran angin (derajat). */
+  spreadDeg: number;
+  /** Ketinggian kolom abu di atas permukaan laut (mdpl) jika tercatat di VONA. */
+  ashHeightAsl?: number;
+  /** Kode warna penerbangan VONA (RED / ORANGE / YELLOW / GREEN). */
+  colorCode?: string;
+  /** Nomor berita VONA resmi PVMBG. */
+  noticeNumber?: string;
+  /** Waktu terbit VONA ISO 8601. */
+  issuedAt?: string;
+}
+
+export interface AshPlumeZone {
+  id: 'NEAR' | 'MID' | 'FAR';
+  label: string;
+  rangeLabel: string;
+  impactSummary: string;
+  geometry: Feature<Polygon | MultiPolygon>;
+}
+
+export interface AshPlumeAnalysis {
+  plume: VolcanicAshPlumeData;
+  zones: AshPlumeZone[];
+  centerLine: Feature<LineString>;
+  tipCoords: LngLat;
+  isUserInAshSector: boolean;
+  matchedZone: AshPlumeZone | null;
+  distanceFromVentKm: number;
+}
+
 export interface UnifiedHazard {
   id: string;
   source: HazardSource;
@@ -67,6 +104,8 @@ export interface UnifiedHazard {
   seismicSeries?: SeismicDataPoint[];
   /** Poligon Kawasan Rawan Bencana (KRB I/II/III) dari PVMBG/MAGMA (opsional). */
   krbZones?: KrbZonePolygon[];
+  /** Proyeksi sektor sebaran abu vulkanik berbasis laporan resmi VONA PVMBG (opsional). */
+  ashPlume?: VolcanicAshPlumeData;
   /** ISO 8601 (UTC). */
   updatedAt: string;
 }

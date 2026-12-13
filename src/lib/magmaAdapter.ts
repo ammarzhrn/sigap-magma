@@ -148,6 +148,75 @@ function parseVenEntry(raw: unknown): ParsedVen | null {
   };
 }
 
+function parseVonaAshDirection(rawText: string | null): {
+  bearingDeg: number;
+  spreadDeg: number;
+  directionLabelId: string;
+} | null {
+  if (!rawText) return null;
+  const cleaned = rawText.toLowerCase();
+
+  // Tangkap pola arah bergerak "moving to ..." atau "drift(ing) to ..." atau Bahasa Indonesia
+  const movingMatch = cleaned.match(
+    /(?:moving|drift(?:ing)?|bergerak|mengarah|ke arah)\s+(?:towards?\s+|to\s+)?([a-z\s\-–/]+)/i,
+  );
+  const targetPhrase = (movingMatch ? movingMatch[1] : cleaned)
+    .replace(/[^a-z\s\-–/]/g, ' ')
+    .trim();
+
+  const COMPASS_MAP: Array<{ pattern: RegExp; deg: number; label: string }> = [
+    { pattern: /\b(?:north[-\s]?northeast|nne|utara[-\s]?timur laut)\b/, deg: 22.5, label: 'Utara – Timur Laut' },
+    { pattern: /\b(?:east[-\s]?northeast|ene|timur[-\s]?timur laut)\b/, deg: 67.5, label: 'Timur – Timur Laut' },
+    { pattern: /\b(?:east[-\s]?southeast|ese|timur[-\s]?tenggara)\b/, deg: 112.5, label: 'Timur – Tenggara' },
+    { pattern: /\b(?:south[-\s]?southeast|sse|selatan[-\s]?tenggara)\b/, deg: 157.5, label: 'Selatan – Tenggara' },
+    { pattern: /\b(?:south[-\s]?southwest|ssw|selatan[-\s]?barat daya)\b/, deg: 202.5, label: 'Selatan – Barat Daya' },
+    { pattern: /\b(?:west[-\s]?southwest|wsw|barat[-\s]?barat daya)\b/, deg: 247.5, label: 'Barat – Barat Daya' },
+    { pattern: /\b(?:west[-\s]?northwest|wnw|barat[-\s]?barat laut)\b/, deg: 292.5, label: 'Barat – Barat Laut' },
+    { pattern: /\b(?:north[-\s]?northwest|nnw|utara[-\s]?barat laut)\b/, deg: 337.5, label: 'Utara – Barat Laut' },
+    { pattern: /\b(?:northeast|ne|timur laut)\b/, deg: 45, label: 'Timur Laut' },
+    { pattern: /\b(?:southeast|se|tenggara)\b/, deg: 135, label: 'Tenggara' },
+    { pattern: /\b(?:southwest|sw|barat daya)\b/, deg: 225, label: 'Barat Daya' },
+    { pattern: /\b(?:northwest|nw|barat laut)\b/, deg: 315, label: 'Barat Laut' },
+    { pattern: /\b(?:north|utara)\b/, deg: 0, label: 'Utara' },
+    { pattern: /\b(?:east|timur)\b/, deg: 90, label: 'Timur' },
+    { pattern: /\b(?:south|selatan)\b/, deg: 180, label: 'Selatan' },
+    { pattern: /\b(?:west|barat)\b/, deg: 270, label: 'Barat' },
+  ];
+
+  const matched: Array<{ deg: number; label: string }> = [];
+  for (const item of COMPASS_MAP) {
+    if (item.pattern.test(targetPhrase)) {
+      matched.push({ deg: item.deg, label: item.label });
+    }
+  }
+
+  if (matched.length === 0) return null;
+
+  if (matched.length === 1) {
+    return {
+      bearingDeg: matched[0].deg,
+      spreadDeg: 44,
+      directionLabelId: matched[0].label,
+    };
+  }
+
+  // Jika VONA menyebut dua sektor (mis. "west and northwest"), hitung rata-rata vektor lingkaran
+  let sinSum = 0;
+  let cosSum = 0;
+  for (const m of matched) {
+    const rad = (m.deg * Math.PI) / 180;
+    sinSum += Math.sin(rad);
+    cosSum += Math.cos(rad);
+  }
+  const avgDeg = ((Math.atan2(sinSum, cosSum) * 180) / Math.PI + 360) % 360;
+  const uniqueLabels = Array.from(new Set(matched.map((m) => m.label)));
+  return {
+    bearingDeg: Math.round(avgDeg * 10) / 10,
+    spreadDeg: 58,
+    directionLabelId: uniqueLabels.slice(0, 2).join(' – '),
+  };
+}
+
 interface ParsedVona {
   volcanoCode: string;
   noticeNumber: string | null;
@@ -251,6 +320,7 @@ function normalizeVolcanoVar(
   if (vona?.ashDirection) {
     technicalDetail['Arah Sebaran Abu'] = vona.ashDirection;
   }
+  const parsedAsh = vona ? parseVonaAshDirection(vona.ashDirection) : null;
   if (quakeSummary) {
     technicalDetail['Kegempaan Vulkanik'] = quakeSummary;
   }
@@ -278,6 +348,20 @@ function normalizeVolcanoVar(
     technicalDetail,
     observationImageUrl: ven?.photoUrl ?? visualPhoto ?? undefined,
     observationCaption: visualText || ven?.visualDesc || undefined,
+    ashPlume:
+      vona && parsedAsh
+        ? {
+            rawDirectionText: vona.ashDirection ?? parsedAsh.directionLabelId,
+            directionLabelId: parsedAsh.directionLabelId,
+            bearingDeg: parsedAsh.bearingDeg,
+            spreadDeg: parsedAsh.spreadDeg,
+            ashHeightAsl:
+              vona.ashHeightAsl !== null && vona.ashHeightAsl > 0 ? vona.ashHeightAsl : undefined,
+            colorCode: vona.colorCode ?? undefined,
+            noticeNumber: vona.noticeNumber ?? undefined,
+            issuedAt: vona.issuedIso,
+          }
+        : undefined,
     updatedAt,
   };
 }

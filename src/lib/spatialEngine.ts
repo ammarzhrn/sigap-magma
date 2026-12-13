@@ -9,6 +9,8 @@ import {
   type SafeZoneAnalysis,
   type UnifiedHazard,
   type UserRiskAnalysis,
+  type AshPlumeAnalysis,
+  type AshPlumeZone,
   type WatchlistEvaluation,
   type WatchlistItem,
 } from '@/types/hazard';
@@ -282,4 +284,103 @@ export function evaluateWatchlist(
     item,
     ...analyzeUserRisk(item.coordinates, hazards),
   }));
+}
+
+/* -------------------------------------------------------------------------- */
+/* buildAshPlumeAnalysis (Sektor Sebaran Abu Vulkanik VONA)                   */
+/* -------------------------------------------------------------------------- */
+
+function buildSectorRing(
+  center: ReturnType<typeof turf.point>,
+  innerKm: number,
+  outerKm: number,
+  bearing1: number,
+  bearing2: number,
+) {
+  const outerSector = turf.sector(center, outerKm, bearing1, bearing2, {
+    ...KM_OPTIONS,
+    steps: 48,
+  });
+  if (innerKm <= 0) return outerSector;
+  const innerSector = turf.sector(center, innerKm, bearing1, bearing2, {
+    ...KM_OPTIONS,
+    steps: 48,
+  });
+  return turf.difference(turf.featureCollection([outerSector, innerSector])) ?? outerSector;
+}
+
+export function buildAshPlumeAnalysis(
+  hazard: UnifiedHazard,
+  referenceCoords?: [number, number] | null,
+): AshPlumeAnalysis | null {
+  if (hazard.category !== 'GUNUNG_API' || !hazard.ashPlume) return null;
+  if (!isValidLngLat(hazard.coordinates)) return null;
+
+  const plume = hazard.ashPlume;
+  const ventPoint = turf.point(hazard.coordinates);
+  const halfSpread = plume.spreadDeg / 2;
+  const bearing1 = (plume.bearingDeg - halfSpread + 360) % 360;
+  const bearing2 = (plume.bearingDeg + halfSpread + 360) % 360;
+
+  const nearRadius = Math.max(5, Math.min(8, hazard.radiusKm + 1.5));
+  const midRadius = Math.max(14, nearRadius + 8);
+  const farRadius = Math.max(26, midRadius + 12);
+
+  const nearPoly = buildSectorRing(ventPoint, 0, nearRadius, bearing1, bearing2);
+  const midPoly = buildSectorRing(ventPoint, nearRadius, midRadius, bearing1, bearing2);
+  const farPoly = buildSectorRing(ventPoint, midRadius, farRadius, bearing1, bearing2);
+
+  const zones: AshPlumeZone[] = [
+    {
+      id: 'NEAR',
+      label: 'Zona Inti Hujan Abu Tebal',
+      rangeLabel: `0–${roundKm(nearRadius)} km dari kawah`,
+      impactSummary: 'Potensi hujan abu pekat, pasir vulkanik, dan jarak pandang sangat terbatas.',
+      geometry: nearPoly,
+    },
+    {
+      id: 'MID',
+      label: 'Zona Sebaran Abu Menengah',
+      rangeLabel: `${roundKm(nearRadius)}–${roundKm(midRadius)} km dari kawah`,
+      impactSummary: 'Potensi hujan abu signifikan; gunakan masker N95, kacamata pelindung, dan tutup penampungan air.',
+      geometry: midPoly,
+    },
+    {
+      id: 'FAR',
+      label: 'Zona Terbawa Angin Lanjutan',
+      rangeLabel: `${roundKm(midRadius)}–${roundKm(farRadius)} km dari kawah`,
+      impactSummary: 'Sebaran abu halus mengikuti angin dominan VONA; waspadai gangguan pernapasan dan jalur penerbangan.',
+      geometry: farPoly,
+    },
+  ];
+
+  const tipPoint = turf.destination(ventPoint, farRadius, plume.bearingDeg, KM_OPTIONS);
+  const tipCoords = positionToLngLat(tipPoint.geometry.coordinates);
+  const centerLine = turf.lineString([hazard.coordinates, tipCoords]);
+
+  let isUserInAshSector = false;
+  let matchedZone: AshPlumeZone | null = null;
+  let distanceFromVentKm = 0;
+
+  if (referenceCoords && isValidLngLat(referenceCoords)) {
+    const userPt = turf.point(referenceCoords);
+    distanceFromVentKm = roundKm(turf.distance(ventPoint, userPt, KM_OPTIONS));
+    for (const zone of zones) {
+      if (turf.booleanPointInPolygon(userPt, zone.geometry)) {
+        isUserInAshSector = true;
+        matchedZone = zone;
+        break;
+      }
+    }
+  }
+
+  return {
+    plume,
+    zones,
+    centerLine,
+    tipCoords,
+    isUserInAshSector,
+    matchedZone,
+    distanceFromVentKm,
+  };
 }
