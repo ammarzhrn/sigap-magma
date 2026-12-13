@@ -16,9 +16,7 @@
 | **Ketua Tim** | Ammar Zahran Syafiq |
 | **Perguruan Tinggi** | Telkom University (Jl. Telekomunikasi No. 1, Dayeuhkolot, Kab. Bandung, Jawa Barat 40257) |
 | **Kompetisi** | MAGMA API Hackathon 2026 — Pusat Vulkanologi dan Mitigasi Bencana Geologi (PVMBG) |
-| **Repositori Kode Sumber** | `https://github.com/ammarzahran/sigap-magma` *(sesuaikan dengan URL repositori Anda)* |
-| **Tautan Demo Aplikasi (HTTPS)** | *(Isi dengan URL deployment HTTPS Anda)* |
-| **Video Demonstrasi** | *(Isi dengan tautan video demonstrasi aplikasi)* |
+| **Repositori Kode Sumber** | `https://github.com/ammarzhrn/sigap-magma`|
 
 ---
 
