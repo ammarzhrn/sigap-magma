@@ -187,77 +187,55 @@ function buildEmergencyShareMessage(params: {
   krbMatch?: KrbMatch | null;
 }): string {
   const { hazard, userCoords, userStatus, distanceKm, safeZone, walkingMinutes, krbMatch } = params;
-  const ashDirectionInfo =
-    hazard.category === 'GUNUNG_API' && hazard.ashPlume
-      ? `Arah angin abu VONA: ${hazard.ashPlume.directionLabelId}${
-          hazard.ashPlume.ashHeightAsl ? ` (tinggi kolom ${hazard.ashPlume.ashHeightAsl} mdpl)` : ''
-        }`
-      : null;
-  const lines: string[] = [
-    '*LAPORAN STATUS KEBENCANAAN — SIGAP MAGMA*',
-    `• Kejadian: *${hazard.title}* (${CATEGORY_META[hazard.category].label})`,
-    `• Tingkat Bahaya: *${hazard.severity}* (Radius ${formatKm(hazard.radiusKm)})`,
-  ];
 
-  if (krbMatch) {
-    lines.push(`• Kawasan Rawan Bencana: *${krbMatch.label}*`);
-  } else if (hazard.krbZones && hazard.krbZones.length > 0) {
-    lines.push(`• Pemetaan Geologi: *Kawasan Rawan Bencana (KRB I / II / III PVMBG)*`);
-  }
-  if (ashDirectionInfo) {
-    lines.push(`• Sebaran Abu (VONA PVMBG): *${ashDirectionInfo}*`);
-  }
-  if (userStatus) {
-    lines.push(`• Status Lokasi Saya: *${userStatus}*`);
-  }
-  if (distanceKm !== null) {
-    const zoneNote =
-      distanceKm <= hazard.radiusKm
-        ? `di DALAM zona bahaya (${formatKm(hazard.radiusKm - distanceKm)} dari batas luar)`
-        : `${formatKm(distanceKm - hazard.radiusKm)} di luar batas zona bahaya`;
-    lines.push(`• Jarak ke Pusat Bencana: ${formatKm(distanceKm)} (${zoneNote})`);
-  }
-  const [hazardLng, hazardLat] = hazard.coordinates;
-  const [pinLng, pinLat] = safeZone?.safeTargetCoords ?? userCoords ?? hazard.coordinates;
   const reportUrl = buildOgReportUrl({
     hazard: hazard.id,
-    title: hazard.title,
-    cat: CATEGORY_META[hazard.category].label,
-    catCode: hazard.category,
-    krb: krbMatch?.level,
-    krbLabel: krbMatch?.label,
-    sev: hazard.severity,
-    rad: hazard.radiusKm.toFixed(1),
-    dist: distanceKm !== null ? distanceKm.toFixed(2) : undefined,
-    status: userStatus ?? hazard.severity,
-    dir: safeZone ? bearingToCompass(safeZone.escapeBearingDeg) : 'Luar Radius',
-    bearing: safeZone ? String(Math.round(safeZone.escapeBearingDeg)) : undefined,
-    esc: safeZone ? safeZone.escapeDistanceKm.toFixed(2) : undefined,
-    walk: walkingMinutes !== null ? String(walkingMinutes) : undefined,
-    hlat: hazardLat.toFixed(5),
-    hlng: hazardLng.toFixed(5),
-    lat: pinLat.toFixed(5),
-    lng: pinLng.toFixed(5),
+    s: userStatus ?? hazard.severity,
+    d: distanceKm !== null ? distanceKm.toFixed(1) : undefined,
+    dir: safeZone ? bearingToCompass(safeZone.escapeBearingDeg) : undefined,
   });
+
+  const lines: string[] = [
+    '*SIGAP MAGMA — Info Kebencanaan*',
+    reportUrl,
+    '',
+    `*${hazard.title}*`,
+    `• Status: *${hazard.severity}* (Radius ${formatKm(hazard.radiusKm)})`,
+  ];
+
+  if (hazard.category === 'GUNUNG_API' && hazard.ashPlume) {
+    const heightNote = hazard.ashPlume.ashHeightAsl
+      ? ` (${hazard.ashPlume.ashHeightAsl.toLocaleString('id-ID')} mdpl)`
+      : '';
+    lines.push(`• Arah Abu VONA: *${hazard.ashPlume.directionLabelId}*${heightNote}`);
+  }
+
+  if (krbMatch) {
+    lines.push(`• Zona Geologi: *${krbMatch.label}*`);
+  }
+
+  if (userStatus && distanceKm !== null) {
+    const posNote =
+      distanceKm <= hazard.radiusKm
+        ? 'di DALAM radius bahaya'
+        : 'di luar radius bahaya';
+    lines.push(`• Posisi Saya: *${userStatus}* (${formatKm(distanceKm)} • ${posNote})`);
+  }
 
   if (safeZone) {
     if (safeZone.isUserInsideDangerZone && walkingMinutes !== null) {
       lines.push(
-        `• Arah & Titik Aman Terdekat: ke arah *${bearingToCompass(safeZone.escapeBearingDeg)}* sejauh ${formatKm(safeZone.escapeDistanceKm)} (~ ${walkingMinutes} menit jalan kaki)`,
-        `• Peta Titik Aman: ${buildGoogleMapsPinUrl(safeZone.safeTargetCoords)}`,
+        `• Evakuasi: Arah *${bearingToCompass(safeZone.escapeBearingDeg)}* (${formatKm(safeZone.escapeDistanceKm)}, ~${walkingMinutes} mnt) → ${buildGoogleMapsPinUrl(safeZone.safeTargetCoords)}`,
       );
     } else {
       lines.push(
-        `• Titik Perimeter Aman Bencana: sektor *${bearingToCompass(safeZone.escapeBearingDeg)}* (${formatKm(hazard.radiusKm + 2)} dari pusat bencana)`,
-        `• Peta Titik Aman: ${buildGoogleMapsPinUrl(safeZone.safeTargetCoords)}`,
+        `• Titik Aman: Sektor *${bearingToCompass(safeZone.escapeBearingDeg)}* → ${buildGoogleMapsPinUrl(safeZone.safeTargetCoords)}`,
       );
     }
   } else if (userCoords) {
-    lines.push(`• Koordinat Lokasi Saya: ${buildGoogleMapsPinUrl(userCoords)}`);
+    lines.push(`• Lokasi Saya: ${buildGoogleMapsPinUrl(userCoords)}`);
   }
 
-  lines.splice(1, 0, reportUrl);
-  lines.push(`• Arahan Mitigasi: ${hazard.advice}`);
   return lines.join('\n');
 }
 

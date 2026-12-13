@@ -1,9 +1,10 @@
 import { ImageResponse } from 'next/og';
 import type { NextRequest } from 'next/server';
+import { findCachedHazardById } from '@/lib/hazardsServer';
+import { CATEGORY_META } from '@/components/ui/uiShared';
 
 type SeverityKey = 'AWAS' | 'SIAGA' | 'WASPADA' | 'AMAN';
 type HazardCategoryKey = 'GUNUNG_API' | 'GEMPA' | 'GERAKAN_TANAH' | 'TSUNAMI';
-type KrbLevelKey = 'KRB_III' | 'KRB_II' | 'KRB_I';
 
 const SEVERITY_PALETTE: Record<
   SeverityKey,
@@ -43,28 +44,7 @@ const SEVERITY_PALETTE: Record<
   },
 };
 
-const KRB_BADGE_PALETTE: Record<KrbLevelKey, { short: string; bg: string; border: string; text: string }> = {
-  KRB_III: {
-    short: 'ZONA KRB III',
-    bg: '#450a0a',
-    border: '#f87171',
-    text: '#fecaca',
-  },
-  KRB_II: {
-    short: 'ZONA KRB II',
-    bg: '#431407',
-    border: '#fb923c',
-    text: '#fed7aa',
-  },
-  KRB_I: {
-    short: 'ZONA KRB I',
-    bg: '#422006',
-    border: '#fbbf24',
-    text: '#fef08a',
-  },
-};
-
-function parseSeverity(raw: string | null): SeverityKey {
+function parseSeverity(raw: string | null | undefined): SeverityKey {
   const upper = (raw ?? '').toUpperCase();
   if (upper === 'AWAS' || upper === 'SIAGA' || upper === 'WASPADA' || upper === 'AMAN') {
     return upper;
@@ -72,7 +52,7 @@ function parseSeverity(raw: string | null): SeverityKey {
   return 'WASPADA';
 }
 
-function parseCategoryCode(raw: string | null, labelFallback: string): HazardCategoryKey {
+function parseCategoryCode(raw: string | null | undefined, labelFallback: string): HazardCategoryKey {
   const upper = (raw ?? '').toUpperCase();
   if (upper === 'GUNUNG_API' || upper === 'GEMPA' || upper === 'GERAKAN_TANAH' || upper === 'TSUNAMI') {
     return upper;
@@ -84,19 +64,13 @@ function parseCategoryCode(raw: string | null, labelFallback: string): HazardCat
   return 'GEMPA';
 }
 
-function parseKrbLevel(raw: string | null): KrbLevelKey | null {
-  const upper = (raw ?? '').toUpperCase();
-  if (upper === 'KRB_III' || upper === 'KRB_II' || upper === 'KRB_I') return upper;
-  return null;
-}
-
-function clampText(value: string | null, fallback: string, maxLen: number): string {
+function clampText(value: string | null | undefined, fallback: string, maxLen: number): string {
   const trimmed = (value ?? '').trim();
   if (!trimmed) return fallback;
   return trimmed.length > maxLen ? `${trimmed.slice(0, maxLen - 1)}…` : trimmed;
 }
 
-function parseCoord(raw: string | null, fallback: number, min: number, max: number): number {
+function parseCoord(raw: string | null | undefined, fallback: number, min: number, max: number): number {
   const n = Number.parseFloat(raw ?? '');
   if (!Number.isFinite(n) || n < min || n > max) return fallback;
   return n;
@@ -114,37 +88,24 @@ function metersPerPixel(lat: number, zoom: number): number {
   return (156543.03392 * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom;
 }
 
-/** Hitung poligon sektoral KRB PVMBG (identik dengan geometri di /api/hazards) dalam koordinat piksel peta. */
-function buildKrbSvgPolygonPoints(
-  summitLat: number,
-  summitLng: number,
-  baseRadiusKm: number,
-  southExtensionKm: number,
-  viewCenterLat: number,
-  viewCenterLng: number,
-  zoom: number,
-  mapW: number,
-  mapH: number,
+/** Hitung titik poligon sektor kipas arah angin abu VONA pada koordinat piksel peta. */
+function buildAshSectorPolygonPoints(
+  cx: number,
+  cy: number,
+  radiusPx: number,
+  bearingDeg: number,
+  spreadDeg: number,
 ): string {
-  const centerTile = latLngToTileFraction(viewCenterLat, viewCenterLng, zoom);
-  const kmPerDegLat = 110.574;
-  const kmPerDegLng = 111.32 * Math.cos((summitLat * Math.PI) / 180);
-  const steps = 48;
-  const pts: string[] = [];
-
-  for (let i = 0; i < steps; i += 1) {
-    const bearingRad = (2 * Math.PI * i) / steps;
-    const directionalWeight = Math.max(0, Math.cos(bearingRad - (165 * Math.PI) / 180));
-    const rKm = baseRadiusKm + southExtensionKm * Math.pow(directionalWeight, 2.2);
-    const lat = summitLat + (rKm * Math.cos(bearingRad)) / kmPerDegLat;
-    const lng = summitLng + (rKm * Math.sin(bearingRad)) / kmPerDegLng;
-
-    const ptTile = latLngToTileFraction(lat, lng, zoom);
-    const px = Math.round(mapW / 2 + (ptTile.tx - centerTile.tx) * 256);
-    const py = Math.round(mapH / 2 + (ptTile.ty - centerTile.ty) * 256);
+  const steps = 20;
+  const startDeg = bearingDeg - spreadDeg / 2;
+  const pts: string[] = [`${cx},${cy}`];
+  for (let i = 0; i <= steps; i += 1) {
+    const deg = startDeg + (spreadDeg * i) / steps;
+    const rad = ((deg - 90) * Math.PI) / 180;
+    const px = Math.round(cx + radiusPx * Math.cos(rad));
+    const py = Math.round(cy + radiusPx * Math.sin(rad));
     pts.push(`${px},${py}`);
   }
-
   return pts.join(' ');
 }
 
@@ -155,7 +116,7 @@ interface MapTileData {
   dataUri: string;
 }
 
-async function fetchEsriBasemapTiles(
+async function fetchBasemapTiles(
   centerLat: number,
   centerLng: number,
   zoom: number,
@@ -182,21 +143,22 @@ async function fetchEsriBasemapTiles(
       const wrappedX = ((tileX % maxIndex) + maxIndex) % maxIndex;
       const left = Math.round(tileX * 256 - leftWorld);
       const top = Math.round(tileY * 256 - topWorld);
-      const url = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${zoom}/${tileY}/${wrappedX}`;
+      // Carto Voyager: ringan (~12-18 KB/tile) sehingga PNG OG akhir tetap < 220 KB (lolos batas WhatsApp)
+      const url = `https://basemaps.cartocdn.com/rastertiles/voyager/${zoom}/${wrappedX}/${tileY}.png`;
 
       requests.push(
         (async () => {
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 1000);
+          const timer = setTimeout(() => controller.abort(), 950);
           try {
             const res = await fetch(url, {
               signal: controller.signal,
               headers: { 'User-Agent': 'SIGAP-MAGMA-OG/1.0' },
-                next: { revalidate: 86400 },
+              next: { revalidate: 86400 },
             });
             if (!res.ok) return null;
             const buffer = await res.arrayBuffer();
-            const contentType = res.headers.get('content-type') || 'image/jpeg';
+            const contentType = res.headers.get('content-type') || 'image/png';
             const base64 = Buffer.from(buffer).toString('base64');
             return {
               key: `${zoom}-${tileX}-${tileY}`,
@@ -220,98 +182,114 @@ async function fetchEsriBasemapTiles(
 
 export async function GET(request: NextRequest): Promise<ImageResponse> {
   const { searchParams } = request.nextUrl;
+  const hazardId = searchParams.get('hazard');
+  const matchedHazard = await findCachedHazardById(hazardId);
 
-  const title = clampText(searchParams.get('title'), 'Pemantauan Zona Aman Kebencanaan', 52);
-  const category = clampText(searchParams.get('cat'), 'Kebencanaan Geologi', 30);
-  const catCode = parseCategoryCode(searchParams.get('catCode'), category);
-  const severity = parseSeverity(searchParams.get('sev'));
-  const userStatus = parseSeverity(searchParams.get('status') ?? searchParams.get('sev'));
-  const krbLevel = parseKrbLevel(searchParams.get('krb'));
-  const ashDir = clampText(searchParams.get('ashDir'), '', 60);
-  const krbLabel = clampText(searchParams.get('krbLabel'), '', 42);
+  const title = clampText(
+    matchedHazard?.title ?? searchParams.get('title'),
+    'Pemantauan Zona Aman Kebencanaan',
+    52,
+  );
+  const category = clampText(
+    matchedHazard ? CATEGORY_META[matchedHazard.category].label : searchParams.get('cat'),
+    'Kebencanaan Geologi',
+    30,
+  );
+  const catCode = matchedHazard?.category ?? parseCategoryCode(searchParams.get('catCode'), category);
+  const severity = parseSeverity(matchedHazard?.severity ?? searchParams.get('sev'));
+  const userStatus = parseSeverity(
+    searchParams.get('s') ?? searchParams.get('status') ?? matchedHazard?.severity ?? searchParams.get('sev'),
+  );
 
-  const radiusKmRaw = Number.parseFloat(searchParams.get('rad') ?? '4');
+  const radiusKmRaw = matchedHazard?.radiusKm ?? Number.parseFloat(searchParams.get('rad') ?? '4');
   const radiusKm = Number.isFinite(radiusKmRaw) && radiusKmRaw > 0 ? radiusKmRaw : 4;
-  const radiusLabel = clampText(searchParams.get('rad'), radiusKm.toFixed(1), 10);
-  const distanceKm = clampText(searchParams.get('dist'), '', 12);
+  const radiusLabel = radiusKm.toLocaleString('id-ID', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+
+  const distanceKm = clampText(searchParams.get('d') ?? searchParams.get('dist'), '', 12);
   const direction = clampText(searchParams.get('dir'), 'Luar Radius', 18);
   const escapeKm = clampText(searchParams.get('esc'), '', 12);
   const walkMin = clampText(searchParams.get('walk'), '', 8);
 
-  const safeLat = parseCoord(searchParams.get('lat'), -6.9175, -90, 90);
-  const safeLng = parseCoord(searchParams.get('lng'), 107.6191, -180, 180);
-  const hazardLat = parseCoord(searchParams.get('hlat'), safeLat, -90, 90);
-  const hazardLng = parseCoord(searchParams.get('hlng'), safeLng, -180, 180);
+  const hazardLat = matchedHazard
+    ? matchedHazard.coordinates[1]
+    : parseCoord(searchParams.get('hlat'), -6.9175, -90, 90);
+  const hazardLng = matchedHazard
+    ? matchedHazard.coordinates[0]
+    : parseCoord(searchParams.get('hlng'), 107.6191, -180, 180);
+
+  const safeLat = parseCoord(searchParams.get('lat'), hazardLat, -90, 90);
+  const safeLng = parseCoord(searchParams.get('lng'), hazardLng, -180, 180);
 
   const bearingDeg = Number.parseFloat(searchParams.get('bearing') ?? '45');
   const validBearing = Number.isFinite(bearingDeg) ? bearingDeg : 45;
   const bearingRad = ((validBearing - 90) * Math.PI) / 180;
 
-  const hasVolcanoKrb = false;
+  // Data sebaran abu VONA resmi PVMBG (jika bencana adalah Gunung Api dengan VONA aktif)
+  const ashPlume = matchedHazard?.category === 'GUNUNG_API' ? matchedHazard.ashPlume : undefined;
+  const ashDirLabel = ashPlume?.directionLabelId ?? clampText(searchParams.get('ashDir'), '', 36);
+  const ashBearingDeg = ashPlume?.bearingDeg ?? Number.parseFloat(searchParams.get('ashBearing') ?? 'NaN');
+  const ashSpreadDeg = ashPlume?.spreadDeg ?? 44;
+  const ashHeightAsl = ashPlume?.ashHeightAsl;
+  const hasAshVector = Boolean(ashDirLabel) && Number.isFinite(ashBearingDeg);
 
-  // Panel peta diperbesar: 760 x 630 px (~64% bidang kartu)
-  const mapW = 608;
-  const mapH = 504;
-
-  const viewCenterLat = hazardLat;
-  const viewCenterLng = hazardLng;
+  // Standar ukuran 1200x630 (1.91:1) agar WhatsApp mobile menampilkan large full-width banner card
+  const mapW = 760;
+  const mapH = 630;
 
   const effectiveSpanKm = radiusKm + 3;
-  const totalDiameterMeters = effectiveSpanKm * 2.35 * 1000;
+  const totalDiameterMeters = effectiveSpanKm * 2.4 * 1000;
   const rawZoom = Math.log2(
-    (156543.03392 * Math.cos((viewCenterLat * Math.PI) / 180) * 384) / totalDiameterMeters,
+    (156543.03392 * Math.cos((hazardLat * Math.PI) / 180) * 460) / totalDiameterMeters,
   );
   const zoom = Math.max(7, Math.min(14, Math.floor(Number.isFinite(rawZoom) ? rawZoom : 11)));
-  const mpp = metersPerPixel(viewCenterLat, zoom);
+  const mpp = metersPerPixel(hazardLat, zoom);
 
-  const viewCenterTile = latLngToTileFraction(viewCenterLat, viewCenterLng, zoom);
-  const hazardTile = latLngToTileFraction(hazardLat, hazardLng, zoom);
-  const hx = Math.round(mapW / 2 + (hazardTile.tx - viewCenterTile.tx) * 256);
-  const hy = Math.round(mapH / 2 + (hazardTile.ty - viewCenterTile.ty) * 256);
+  const viewCenterTile = latLngToTileFraction(hazardLat, hazardLng, zoom);
+  const hx = Math.round(mapW / 2);
+  const hy = Math.round(mapH / 2);
 
-  const dangerR = Math.max(34, Math.min(180, Math.round((radiusKm * 1000) / mpp)));
+  const dangerR = Math.max(42, Math.min(195, Math.round((radiusKm * 1000) / mpp)));
   const safeOuterR = Math.max(
-    dangerR + 30,
-    Math.min(275, Math.round(((radiusKm + 3) * 1000) / mpp)),
+    dangerR + 34,
+    Math.min(285, Math.round(((radiusKm + 3) * 1000) / mpp)),
   );
 
-  // Hitung posisi pin titik aman / lokasi terpantau pada proyeksi peta yang sama
+  // Panjang sektor ilustrasi arah angin abu (proporsional dengan lingkaran peta agar jelas terbaca)
+  const ashReachR = Math.max(dangerR + 68, Math.min(275, Math.round(dangerR * 1.65)));
+  const ashSectorPoints = hasAshVector
+    ? buildAshSectorPolygonPoints(hx, hy, ashReachR, ashBearingDeg, ashSpreadDeg)
+    : '';
+  const ashAxisRad = Number.isFinite(ashBearingDeg) ? ((ashBearingDeg - 90) * Math.PI) / 180 : 0;
+  const ashTipX = Math.round(hx + ashReachR * Math.cos(ashAxisRad));
+  const ashTipY = Math.round(hy + ashReachR * Math.sin(ashAxisRad));
+
   const hasDistinctSafePin =
     Math.abs(safeLat - hazardLat) > 0.0005 || Math.abs(safeLng - hazardLng) > 0.0005;
 
-  let targetX = Math.round(hx + (dangerR + 24) * Math.cos(bearingRad));
-  let targetY = Math.round(hy + (dangerR + 24) * Math.sin(bearingRad));
+  let targetX = Math.round(hx + (dangerR + 26) * Math.cos(bearingRad));
+  let targetY = Math.round(hy + (dangerR + 26) * Math.sin(bearingRad));
 
   if (hasDistinctSafePin) {
     const sTile = latLngToTileFraction(safeLat, safeLng, zoom);
     const dx = (sTile.tx - viewCenterTile.tx) * 256;
     const dy = (sTile.ty - viewCenterTile.ty) * 256;
-    targetX = Math.max(44, Math.min(mapW - 44, Math.round(mapW / 2 + dx)));
-    targetY = Math.max(64, Math.min(mapH - 64, Math.round(mapH / 2 + dy)));
+    targetX = Math.max(48, Math.min(mapW - 48, Math.round(mapW / 2 + dx)));
+    targetY = Math.max(72, Math.min(mapH - 72, Math.round(mapH / 2 + dy)));
   }
 
-  // Poligon KRB PVMBG (KRB I, KRB II, KRB III) untuk kategori Gunung Api
-  const krb1Points = hasVolcanoKrb
-    ? buildKrbSvgPolygonPoints(hazardLat, hazardLng, 6, 12, viewCenterLat, viewCenterLng, zoom, mapW, mapH)
-    : '';
-  const krb2Points = hasVolcanoKrb
-    ? buildKrbSvgPolygonPoints(hazardLat, hazardLng, 4.5, 8.5, viewCenterLat, viewCenterLng, zoom, mapW, mapH)
-    : '';
-  const krb3Points = hasVolcanoKrb
-    ? buildKrbSvgPolygonPoints(hazardLat, hazardLng, 3, 4.5, viewCenterLat, viewCenterLng, zoom, mapW, mapH)
-    : '';
-
-  const tiles = await fetchEsriBasemapTiles(viewCenterLat, viewCenterLng, zoom, mapW, mapH);
+  const tiles = await fetchBasemapTiles(hazardLat, hazardLng, zoom, mapW, mapH);
   const sevTheme = SEVERITY_PALETTE[severity];
   const statusTheme = SEVERITY_PALETTE[userStatus];
-  const krbBadge = krbLevel ? KRB_BADGE_PALETTE[krbLevel] : null;
 
   return new ImageResponse(
     (
       <div
         style={{
-          width: '960px',
-          height: '504px',
+          width: '1200px',
+          height: '630px',
           display: 'flex',
           flexDirection: 'row',
           backgroundColor: '#0f172a',
@@ -319,7 +297,7 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
           fontFamily: 'sans-serif',
         }}
       >
-        {/* Panel Kiri (760x630): Peta Esri Asli + KRB PVMBG / Overlay Spasial Bencana */}
+        {/* Panel Kiri (760x630): Peta + Zona Bahaya + Sektor Arah Abu VONA */}
         <div
           style={{
             width: `${mapW}px`,
@@ -327,11 +305,10 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
             display: 'flex',
             position: 'relative',
             overflow: 'hidden',
-            backgroundColor: '#e2e8f0',
+            backgroundColor: '#e8eef2',
             borderRight: '2px solid #1e293b',
           }}
         >
-          {/* Layer Basemap Esri World Street Map */}
           {tiles.map((tile) => (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -350,109 +327,67 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
             />
           ))}
 
-          {/* Overlay Vektor Spasial */}
           <svg
             width={mapW}
             height={mapH}
             viewBox={`0 0 ${mapW} ${mapH}`}
             style={{ position: 'absolute', left: 0, top: 0 }}
           >
-            {/* Cincin Zona Aman (Hijau) */}
+            {/* Cincin Zona Aman (+3 km) */}
             <circle
               cx={hx}
               cy={hy}
               r={safeOuterR}
-              fill="rgba(22, 163, 74, 0.16)"
+              fill="rgba(22, 163, 74, 0.14)"
               stroke="#16a34a"
               strokeWidth="3.5"
               strokeDasharray="10 6"
             />
 
-            {/* Layer KRB I, II, III PVMBG untuk Gunung Api */}
-            {hasVolcanoKrb ? (
+            {/* Sektor Ilustrasi Arah Sebaran Abu VONA PVMBG */}
+            {hasAshVector ? (
               <>
                 <polygon
-                  points={krb1Points}
-                  fill="rgba(251, 191, 36, 0.22)"
-                  stroke="#d97706"
-                  strokeWidth="2.5"
-                  strokeDasharray="7 5"
-                />
-                <polygon
-                  points={krb2Points}
-                  fill="rgba(251, 146, 60, 0.28)"
-                  stroke="#ea580c"
+                  points={ashSectorPoints}
+                  fill="rgba(234, 88, 12, 0.28)"
+                  stroke="#9a3412"
                   strokeWidth="3"
+                  strokeDasharray="8 5"
                 />
-                <polygon
-                  points={krb3Points}
-                  fill="rgba(239, 68, 68, 0.36)"
-                  stroke="#b91c1c"
-                  strokeWidth="3.5"
+                <line
+                  x1={hx}
+                  y1={hy}
+                  x2={ashTipX}
+                  y2={ashTipY}
+                  stroke="#7c2d12"
+                  strokeWidth="4"
+                  strokeDasharray="8 6"
+                />
+                <circle
+                  cx={ashTipX}
+                  cy={ashTipY}
+                  r="8"
+                  fill="#9a3412"
+                  stroke="#ffffff"
+                  strokeWidth="2.5"
                 />
               </>
             ) : null}
 
-            {/* Layer Spasial Khusus Gempa Bumi: Gelombang Seismik P/S */}
+            {/* Gelombang Seismik untuk Gempa Bumi */}
             {catCode === 'GEMPA' ? (
-              <>
-                <circle
-                  cx={hx}
-                  cy={hy}
-                  r={Math.round(dangerR * 0.68)}
-                  fill="none"
-                  stroke={sevTheme.ring}
-                  strokeWidth="2.5"
-                  strokeDasharray="6 6"
-                />
-                <circle
-                  cx={hx}
-                  cy={hy}
-                  r={Math.round(dangerR * 0.38)}
-                  fill="rgba(239, 68, 68, 0.18)"
-                  stroke={sevTheme.ring}
-                  strokeWidth="2"
-                />
-              </>
-            ) : null}
-
-            {/* Layer Spasial Khusus Tsunami: Gelombang Inundasi Pesisir */}
-            {catCode === 'TSUNAMI' ? (
-              <>
-                <circle
-                  cx={hx}
-                  cy={hy}
-                  r={Math.round(dangerR * 0.72)}
-                  fill="rgba(2, 132, 199, 0.16)"
-                  stroke="#0284c7"
-                  strokeWidth="3"
-                  strokeDasharray="12 6"
-                />
-                <circle
-                  cx={hx}
-                  cy={hy}
-                  r={Math.round(dangerR * 0.42)}
-                  fill="rgba(14, 165, 233, 0.22)"
-                  stroke="#0369a1"
-                  strokeWidth="2.5"
-                />
-              </>
-            ) : null}
-
-            {/* Layer Spasial Khusus Gerakan Tanah: Kontur Kerentanan Lereng */}
-            {catCode === 'GERAKAN_TANAH' ? (
               <circle
                 cx={hx}
                 cy={hy}
-                r={Math.round(dangerR * 0.58)}
-                fill="rgba(217, 119, 6, 0.22)"
-                stroke="#b45309"
+                r={Math.round(dangerR * 0.6)}
+                fill="none"
+                stroke={sevTheme.ring}
                 strokeWidth="2.5"
-                strokeDasharray="8 5"
+                strokeDasharray="6 6"
               />
             ) : null}
 
-            {/* Zona Bahaya Utama */}
+            {/* Lingkaran Radius Bahaya Utama */}
             <circle
               cx={hx}
               cy={hy}
@@ -462,7 +397,7 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
               strokeWidth="4"
             />
 
-            {/* Garis Rute Evakuasi ke Titik Aman */}
+            {/* Garis Evakuasi ke Titik Aman */}
             <line
               x1={hx}
               y1={hy}
@@ -473,7 +408,7 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
               strokeDasharray="10 7"
             />
 
-            {/* Pin Titik Aman / Lokasi Terpantau */}
+            {/* Pin Titik Aman */}
             <circle
               cx={targetX}
               cy={targetY}
@@ -484,23 +419,9 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
             />
             <circle cx={targetX} cy={targetY} r="6" fill="#ffffff" />
 
-            {/* Halo & Pin Pusat Bencana */}
-            <circle
-              cx={hx}
-              cy={hy}
-              r="28"
-              fill={sevTheme.fill}
-              stroke="#ffffff"
-              strokeWidth="2"
-            />
-            <circle
-              cx={hx}
-              cy={hy}
-              r="19"
-              fill={sevTheme.ring}
-              stroke="#ffffff"
-              strokeWidth="4"
-            />
+            {/* Pin Pusat Bencana */}
+            <circle cx={hx} cy={hy} r="28" fill={sevTheme.fill} stroke="#ffffff" strokeWidth="2" />
+            <circle cx={hx} cy={hy} r="19" fill={sevTheme.ring} stroke="#ffffff" strokeWidth="4" />
             <circle cx={hx} cy={hy} r="6" fill="#ffffff" />
           </svg>
 
@@ -508,23 +429,23 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
           <div
             style={{
               position: 'absolute',
-              top: '18px',
-              left: '18px',
+              top: '20px',
+              left: '20px',
               display: 'flex',
               flexDirection: 'column',
-              gap: '6px',
+              gap: '7px',
               backgroundColor: 'rgba(15, 23, 42, 0.92)',
               border: '1px solid rgba(148, 163, 184, 0.35)',
               borderRadius: '14px',
-              padding: '10px 14px',
-              fontSize: '13px',
+              padding: '12px 16px',
+              fontSize: '14px',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <div
                 style={{
-                  width: '11px',
-                  height: '11px',
+                  width: '12px',
+                  height: '12px',
                   borderRadius: '999px',
                   backgroundColor: sevTheme.ring,
                 }}
@@ -533,51 +454,27 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
                 Zona Bahaya ({radiusLabel} km)
               </span>
             </div>
-            {hasVolcanoKrb ? (
-              <>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <div
-                    style={{
-                      width: '11px',
-                      height: '11px',
-                      borderRadius: '3px',
-                      backgroundColor: '#ef4444',
-                      border: '1px solid #fecaca',
-                    }}
-                  />
-                  <span style={{ color: '#fecaca', fontWeight: 600 }}>KRB III (Zona Terlarang)</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <div
-                    style={{
-                      width: '11px',
-                      height: '11px',
-                      borderRadius: '3px',
-                      backgroundColor: '#fb923c',
-                      border: '1px solid #fed7aa',
-                    }}
-                  />
-                  <span style={{ color: '#fed7aa', fontWeight: 600 }}>KRB II (Awan Panas & Lava)</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <div
-                    style={{
-                      width: '11px',
-                      height: '11px',
-                      borderRadius: '3px',
-                      backgroundColor: '#fbbf24',
-                      border: '1px solid #fef08a',
-                    }}
-                  />
-                  <span style={{ color: '#fef08a', fontWeight: 600 }}>KRB I (Lahar & Hujan Abu)</span>
-                </div>
-              </>
+            {hasAshVector ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div
+                  style={{
+                    width: '12px',
+                    height: '12px',
+                    borderRadius: '3px',
+                    backgroundColor: '#ea580c',
+                    border: '1px solid #fed7aa',
+                  }}
+                />
+                <span style={{ color: '#fed7aa', fontWeight: 600 }}>
+                  Arah Abu VONA: {ashDirLabel}
+                </span>
+              </div>
             ) : null}
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <div
                 style={{
-                  width: '11px',
-                  height: '11px',
+                  width: '12px',
+                  height: '12px',
                   borderRadius: '999px',
                   backgroundColor: '#22c55e',
                 }}
@@ -586,25 +483,31 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
             </div>
           </div>
 
-          {ashDir ? (
+          {/* Badge Arah Abu VONA Pojok Kanan Atas Peta */}
+          {hasAshVector ? (
             <div
               style={{
                 position: 'absolute',
-                top: '18px',
-                right: '18px',
+                top: '20px',
+                right: '20px',
                 display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                backgroundColor: 'rgba(124, 45, 18, 0.92)',
-                border: '1px solid rgba(253, 186, 116, 0.45)',
-                borderRadius: '12px',
-                padding: '8px 13px',
-                fontSize: '13px',
-                fontWeight: 700,
-                color: '#ffedd5',
+                flexDirection: 'column',
+                alignItems: 'flex-end',
+                gap: '2px',
+                backgroundColor: 'rgba(124, 45, 18, 0.94)',
+                border: '1px solid rgba(253, 186, 116, 0.55)',
+                borderRadius: '14px',
+                padding: '10px 14px',
               }}
             >
-              <span>ARAH ABU VONA: {ashDir}</span>
+              <span style={{ fontSize: '13px', fontWeight: 800, color: '#ffedd5' }}>
+                ARAH ABU VONA → {ashDirLabel.toUpperCase()}
+              </span>
+              {ashHeightAsl ? (
+                <span style={{ fontSize: '12px', fontWeight: 600, color: '#fed7aa' }}>
+                  Tinggi Kolom: {ashHeightAsl.toLocaleString('id-ID')} mdpl
+                </span>
+              ) : null}
             </div>
           ) : null}
 
@@ -612,48 +515,42 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
           <div
             style={{
               position: 'absolute',
-              bottom: '18px',
-              left: '18px',
+              bottom: '20px',
+              left: '20px',
               display: 'flex',
               backgroundColor: 'rgba(15, 23, 42, 0.88)',
               border: '1px solid rgba(148, 163, 184, 0.3)',
               borderRadius: '10px',
-              padding: '7px 12px',
-              fontSize: '13px',
+              padding: '8px 14px',
+              fontSize: '14px',
               color: '#e2e8f0',
             }}
           >
             <span>
-              PUSAT: {hazardLat.toFixed(4)}, {hazardLng.toFixed(4)} • Tiles © Esri
+              PUSAT: {hazardLat.toFixed(4)}, {hazardLng.toFixed(4)} • SIGAP MAGMA
             </span>
           </div>
         </div>
 
-        {/* Panel Kanan (440x630): Ringkasan Status, KRB PVMBG & Mitigasi */}
+        {/* Panel Kanan (440x630): Ringkasan Status & Mitigasi */}
         <div
           style={{
-            width: '352px',
-            height: '504px',
+            width: '440px',
+            height: '630px',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
-            padding: '34px 32px',
+            padding: '40px 36px',
             backgroundColor: '#0f172a',
           }}
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span
                 style={{
-                  fontSize: '16px',
+                  fontSize: '15px',
                   fontWeight: 800,
-                  letterSpacing: '0.08em',
+                  letterSpacing: '0.1em',
                   color: '#38bdf8',
                 }}
               >
@@ -663,7 +560,7 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
                 style={{
                   fontSize: '13px',
                   fontWeight: 700,
-                  padding: '5px 12px',
+                  padding: '6px 12px',
                   borderRadius: '999px',
                   backgroundColor: sevTheme.bg,
                   border: `1.5px solid ${sevTheme.border}`,
@@ -674,15 +571,15 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
               </span>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <span style={{ fontSize: '16px', color: '#94a3b8', fontWeight: 600 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <span style={{ fontSize: '16px', fontWeight: 600, color: '#94a3b8' }}>
                 {category}
               </span>
               <span
                 style={{
                   fontSize: '28px',
                   fontWeight: 800,
-                  lineHeight: 1.22,
+                  lineHeight: 1.24,
                   color: '#f8fafc',
                 }}
               >
@@ -690,59 +587,46 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
               </span>
             </div>
 
-            {krbBadge ? (
+            {hasAshVector ? (
               <div
                 style={{
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '2px',
+                  gap: '3px',
                   padding: '10px 14px',
                   borderRadius: '12px',
-                  backgroundColor: krbBadge.bg,
-                  border: `1.5px solid ${krbBadge.border}`,
-                }}
-              >
-                <span style={{ fontSize: '12px', fontWeight: 800, color: krbBadge.text }}>
-                  {krbBadge.short} PVMBG
-                </span>
-                {krbLabel ? (
-                  <span style={{ fontSize: '14px', color: '#f8fafc', fontWeight: 600 }}>
-                    {krbLabel}
-                  </span>
-                ) : null}
-              </div>
-            ) : hasVolcanoKrb ? (
-              <div
-                style={{
-                  display: 'flex',
-                  padding: '8px 12px',
-                  borderRadius: '10px',
-                  backgroundColor: 'rgba(234, 88, 12, 0.18)',
+                  backgroundColor: 'rgba(124, 45, 18, 0.35)',
                   border: '1px solid rgba(251, 146, 60, 0.45)',
-                  fontSize: '13px',
-                  fontWeight: 600,
+                  fontSize: '14px',
                   color: '#fed7aa',
                 }}
               >
-                <span>Layer KRB I / II / III PVMBG Aktif</span>
+                <span style={{ fontWeight: 700 }}>
+                  Sebaran Abu VONA: {ashDirLabel}
+                </span>
+                <span style={{ fontSize: '12px', color: '#fdba74' }}>
+                  {ashHeightAsl
+                    ? `Tinggi kolom ${ashHeightAsl.toLocaleString('id-ID')} mdpl · Ilustrasi arah angin`
+                    : 'Ilustrasi arah angin resmi PVMBG'}
+                </span>
               </div>
             ) : null}
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                padding: '13px 16px',
+                padding: '14px 18px',
                 borderRadius: '14px',
                 backgroundColor: statusTheme.bg,
                 border: `1.5px solid ${statusTheme.border}`,
               }}
             >
-              <span style={{ fontSize: '15px', color: '#e2e8f0', fontWeight: 600 }}>Status</span>
-              <span style={{ fontSize: '20px', fontWeight: 800, color: statusTheme.text }}>
+              <span style={{ fontSize: '16px', color: '#e2e8f0', fontWeight: 600 }}>Status</span>
+              <span style={{ fontSize: '22px', fontWeight: 800, color: statusTheme.text }}>
                 {userStatus}
               </span>
             </div>
@@ -753,14 +637,14 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  padding: '13px 16px',
+                  padding: '14px 18px',
                   borderRadius: '14px',
                   backgroundColor: '#1e293b',
                   border: '1px solid #334155',
                 }}
               >
-                <span style={{ fontSize: '15px', color: '#cbd5e1' }}>Jarak Bencana</span>
-                <span style={{ fontSize: '18px', fontWeight: 700, color: '#f8fafc' }}>
+                <span style={{ fontSize: '16px', color: '#cbd5e1' }}>Jarak Bencana</span>
+                <span style={{ fontSize: '19px', fontWeight: 700, color: '#f8fafc' }}>
                   {distanceKm} km
                 </span>
               </div>
@@ -771,14 +655,14 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '4px',
-                padding: '13px 16px',
+                padding: '14px 18px',
                 borderRadius: '14px',
                 backgroundColor: '#1e293b',
                 border: '1px solid #334155',
               }}
             >
-              <span style={{ fontSize: '13px', color: '#94a3b8' }}>Arah Zona Aman Terdekat</span>
-              <span style={{ fontSize: '17px', fontWeight: 700, color: '#4ade80' }}>
+              <span style={{ fontSize: '14px', color: '#94a3b8' }}>Arah Zona Aman Terdekat</span>
+              <span style={{ fontSize: '18px', fontWeight: 700, color: '#4ade80' }}>
                 {escapeKm
                   ? `${direction} • ${escapeKm} km${walkMin ? ` (~${walkMin} mnt)` : ''}`
                   : direction}
@@ -790,10 +674,10 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
             style={{
               display: 'flex',
               flexDirection: 'column',
-              gap: '2px',
+              gap: '3px',
               borderTop: '1px solid #1e293b',
-              paddingTop: '12px',
-              fontSize: '13px',
+              paddingTop: '14px',
+              fontSize: '14px',
               color: '#64748b',
             }}
           >
@@ -804,8 +688,8 @@ export async function GET(request: NextRequest): Promise<ImageResponse> {
       </div>
     ),
     {
-      width: 960,
-      height: 504,
+      width: 1200,
+      height: 630,
       headers: {
         'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400',
       },

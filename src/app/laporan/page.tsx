@@ -1,5 +1,7 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
+import { findCachedHazardById } from '@/lib/hazardsServer';
+import { CATEGORY_META } from '@/components/ui/uiShared';
 import { LaporanHubClient } from './LaporanHubClient';
 
 type SearchParamsRecord = Record<string, string | string[] | undefined>;
@@ -15,17 +17,33 @@ export async function generateMetadata({
   searchParams: Promise<SearchParamsRecord>;
 }): Promise<Metadata> {
   const resolved = await searchParams;
-  const title = firstParam(resolved, 'title') ?? 'Pusat Laporan Status Kebencanaan — SIGAP MAGMA';
-  const category = firstParam(resolved, 'cat') ?? 'Kebencanaan Geologi';
-  const severity = firstParam(resolved, 'sev') ?? 'TERPANTAU';
-  const status = firstParam(resolved, 'status') ?? severity;
-  const distance = firstParam(resolved, 'dist');
+  const hazardId = firstParam(resolved, 'hazard');
+  const matchedHazard = await findCachedHazardById(hazardId);
+
+  const title =
+    matchedHazard?.title ??
+    firstParam(resolved, 'title') ??
+    'Pusat Laporan Status Kebencanaan — SIGAP MAGMA';
+  const category = matchedHazard
+    ? CATEGORY_META[matchedHazard.category].label
+    : (firstParam(resolved, 'cat') ?? 'Kebencanaan Geologi');
+  const severity = matchedHazard?.severity ?? firstParam(resolved, 'sev') ?? 'TERPANTAU';
+  const status = firstParam(resolved, 's') ?? firstParam(resolved, 'status') ?? severity;
+  const distance = firstParam(resolved, 'd') ?? firstParam(resolved, 'dist');
   const direction = firstParam(resolved, 'dir');
 
   const ogQuery = new URLSearchParams();
-  for (const key of ['title', 'cat', 'catCode', 'krb', 'krbLabel', 'sev', 'rad', 'dist', 'status', 'dir', 'bearing', 'esc', 'walk', 'hlat', 'hlng', 'lat', 'lng']) {
-    const val = firstParam(resolved, key);
-    if (val) ogQuery.set(key, val);
+  if (hazardId) ogQuery.set('hazard', hazardId);
+  if (status) ogQuery.set('s', status);
+  if (distance) ogQuery.set('d', distance);
+  if (direction) ogQuery.set('dir', direction);
+
+  // Fallback jika hazardId sudah tidak aktif di feed live
+  if (!matchedHazard) {
+    for (const key of ['title', 'cat', 'catCode', 'sev', 'rad', 'hlat', 'hlng', 'lat', 'lng', 'bearing', 'esc', 'walk', 'krb']) {
+      const val = firstParam(resolved, key);
+      if (val) ogQuery.set(key, val);
+    }
   }
 
   const configuredSite = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, '');
@@ -33,10 +51,28 @@ export async function generateMetadata({
     configuredSite && !configuredSite.includes('sigap-magma.vercel.app')
       ? configuredSite
       : 'https://sigapmagma.vercel.app';
+
+  const pageQuery = new URLSearchParams();
+  if (hazardId) pageQuery.set('hazard', hazardId);
+  if (status) pageQuery.set('s', status);
+  if (distance) pageQuery.set('d', distance);
+  if (direction) pageQuery.set('dir', direction);
+  const canonicalUrl = pageQuery.toString()
+    ? `${baseOrigin}/laporan?${pageQuery.toString()}`
+    : `${baseOrigin}/laporan`;
+
   const ogImageUrl = `${baseOrigin}/api/og?${ogQuery.toString()}`;
+
+  const ashSummary =
+    matchedHazard?.category === 'GUNUNG_API' && matchedHazard.ashPlume
+      ? `Arah Abu VONA: ${matchedHazard.ashPlume.directionLabelId}${
+          matchedHazard.ashPlume.ashHeightAsl ? ` (${matchedHazard.ashPlume.ashHeightAsl} mdpl)` : ''
+        }`
+      : null;
+
   const descriptionParts = [
-    `Kategori: ${category}`,
-    `Tingkat: ${severity}`,
+    `${category} (${severity})`,
+    ashSummary,
     `Status Lokasi: ${status}`,
     distance ? `Jarak: ${distance} km` : null,
     direction ? `Arah Aman: ${direction}` : null,
@@ -49,12 +85,15 @@ export async function generateMetadata({
     openGraph: {
       title: `${title} — SIGAP MAGMA`,
       description,
+      url: canonicalUrl,
+      siteName: 'SIGAP MAGMA',
       type: 'website',
       images: [
         {
           url: ogImageUrl,
-          width: 960,
-          height: 504,
+          width: 1200,
+          height: 630,
+          type: 'image/png',
           alt: `Peta Zona Aman — ${title}`,
         },
       ],
@@ -74,13 +113,18 @@ async function LaporanResolved({
   searchParams: Promise<SearchParamsRecord>;
 }) {
   const resolved = await searchParams;
+  const hazardId = firstParam(resolved, 'hazard');
+  const matchedHazard = await findCachedHazardById(hazardId);
+
   return (
     <LaporanHubClient
-      selectedHazardId={firstParam(resolved, 'hazard')}
-      selectedTitle={firstParam(resolved, 'title')}
-      selectedCategory={firstParam(resolved, 'cat')}
-      selectedSeverity={firstParam(resolved, 'sev')}
-      selectedDistance={firstParam(resolved, 'dist')}
+      selectedHazardId={hazardId}
+      selectedTitle={matchedHazard?.title ?? firstParam(resolved, 'title')}
+      selectedCategory={
+        matchedHazard ? CATEGORY_META[matchedHazard.category].label : firstParam(resolved, 'cat')
+      }
+      selectedSeverity={matchedHazard?.severity ?? firstParam(resolved, 'sev')}
+      selectedDistance={firstParam(resolved, 'd') ?? firstParam(resolved, 'dist')}
       selectedDirection={firstParam(resolved, 'dir')}
     />
   );
