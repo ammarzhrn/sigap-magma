@@ -9,7 +9,6 @@ import {
   LocateFixed,
   MapPin,
   RotateCcw,
-  Route,
   X,
 } from 'lucide-react';
 import type { RoutePickTarget } from '@/components/map/MapView';
@@ -95,7 +94,6 @@ export function RouteHazardPanel({
   isLive,
   hasUserLocation,
   isRouting,
-  isSimulationActive,
   error,
   watchlist,
   isOpen: controlledIsOpen,
@@ -154,27 +152,6 @@ export function RouteHazardPanel({
 
   return (
     <>
-      {!isOpen && !isSimulationActive ? (
-        <button
-          type="button"
-          onClick={() => setIsOpen(true)}
-          aria-expanded={false}
-          aria-label="Buka fitur cek bahaya rute"
-          className="fixed right-3 top-[calc(var(--sigap-topbar-bottom,68px)+0.5rem)] z-[465] inline-flex h-10 items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/95 px-3.5 text-xs font-bold text-slate-800 shadow-lg backdrop-blur-md transition hover:bg-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 md:right-4 md:h-11 md:px-4 md:text-sm"
-        >
-          <Route className="h-4 w-4 text-sky-600" aria-hidden="true" />
-          <span>Cek Rute</span>
-          {routeAnalysis ? (
-            <span
-              className={`ml-0.5 h-2 w-2 rounded-full ${
-                isStatusAlert ? 'bg-amber-500' : 'bg-emerald-500'
-              }`}
-              aria-hidden="true"
-            />
-          ) : null}
-        </button>
-      ) : null}
-
       {isOpen ? (
         <section
           aria-label="Analisis bahaya sepanjang rute"
