@@ -30,7 +30,7 @@ import type {
 
 const MapView = dynamic(() => import('@/components/map/MapView').then((module) => module.MapView), {
   ssr: false,
-  loading: () => <div aria-hidden="true" className="h-screen w-screen animate-pulse bg-slate-200" />,
+  loading: () => <div aria-hidden="true" className="h-dvh w-screen animate-pulse bg-slate-200" />,
 });
 
 /* -------------------------------------------------------------------------- */
@@ -481,7 +481,7 @@ export default function HomePage() {
     (visible: boolean): void => {
       setIsSafeZoneVisible(visible);
       showToast(
-        visible ? 'Areal Safe Zone dan arah evakuasi ditampilkan.' : 'Areal Safe Zone disembunyikan.',
+        visible ? 'Areal Zona Aman dan arah evakuasi ditampilkan.' : 'Areal Zona Aman disembunyikan.',
         visible ? 'success' : 'info',
       );
     },

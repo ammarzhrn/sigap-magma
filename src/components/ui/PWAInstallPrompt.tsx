@@ -116,7 +116,7 @@ export function PWAInstallPrompt() {
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-none fixed inset-x-0 bottom-0 z-[1700] p-4 pb-safe"
+          className="pointer-events-none fixed inset-x-0 bottom-[env(safe-area-inset-bottom,0px)] z-[1700] p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
         >
           <div className="pointer-events-auto mx-auto max-w-md rounded-2xl border border-slate-200/80 bg-white/95 p-4 shadow-2xl backdrop-blur-xl">
             <div className="flex items-start gap-3">
@@ -139,7 +139,7 @@ export function PWAInstallPrompt() {
               <button
                 type="button"
                 onClick={handleDismissToast}
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+                className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                 aria-label="Tutup"
               >
                 <X className="h-4 w-4" />
@@ -149,7 +149,7 @@ export function PWAInstallPrompt() {
               <button
                 type="button"
                 onClick={handleInstallClick}
-                className="mt-3 w-full rounded-full bg-sky-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-sky-700"
+                className="mt-3 w-full rounded-full bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
               >
                 Install Sekarang
               </button>

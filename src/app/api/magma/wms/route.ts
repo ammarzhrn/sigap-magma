@@ -7,8 +7,11 @@ const ALLOWED_WMS_PARAMS = new Set([
   'service',
   'request',
   'layers',
+  'query_layers',
+  'layer',
   'styles',
   'format',
+  'info_format',
   'transparent',
   'version',
   'tiled',
@@ -17,6 +20,11 @@ const ALLOWED_WMS_PARAMS = new Set([
   'srs',
   'crs',
   'bbox',
+  'x',
+  'y',
+  'i',
+  'j',
+  'feature_count',
 ]);
 
 export async function GET(request: Request): Promise<Response> {
@@ -31,14 +39,18 @@ export async function GET(request: Request): Promise<Response> {
     }
   }
 
+  const reqType = (upstreamUrl.searchParams.get('request') ?? 'GetMap').toLowerCase();
   if (!upstreamUrl.searchParams.has('version')) {
     upstreamUrl.searchParams.set('version', '1.1.1');
   }
-  if (!upstreamUrl.searchParams.has('tiled')) {
+  if (reqType === 'getmap' && !upstreamUrl.searchParams.has('tiled')) {
     upstreamUrl.searchParams.set('tiled', 'true');
   }
 
-  const layers = upstreamUrl.searchParams.get('layers') ?? '';
+  const layers =
+    upstreamUrl.searchParams.get('layers') ??
+    upstreamUrl.searchParams.get('layer') ??
+    '';
   if (layers !== ALLOWED_WMS_LAYER) {
     return NextResponse.json(
       { error: 'Layer WMS tidak tersedia pada katalog resmi.' },
@@ -46,9 +58,12 @@ export async function GET(request: Request): Promise<Response> {
     );
   }
 
+  const isFeatureInfo = reqType === 'getfeatureinfo';
   const headers: Record<string, string> = {
     'User-Agent': 'SIGAP-MAGMA-Hackathon/1.0',
-    Accept: 'image/png,image/*;q=0.9,*/*;q=0.8',
+    Accept: isFeatureInfo
+      ? 'application/json,text/plain;q=0.9,*/*;q=0.8'
+      : 'image/png,image/*;q=0.9,*/*;q=0.8',
   };
 
   if (hasMagmaCredentials()) {
@@ -56,7 +71,7 @@ export async function GET(request: Request): Promise<Response> {
       const token = await getMagmaBearerToken();
       headers.Authorization = `Bearer ${token}`;
     } catch {
-      // Tetap lanjutkan tanpa header jika token tidak tersedia
+      // Lanjutkan tanpa header Bearer jika token gagal diperoleh
     }
   }
 
@@ -74,14 +89,18 @@ export async function GET(request: Request): Promise<Response> {
       return new Response(null, { status: upstreamRes.status });
     }
 
-    const contentType = upstreamRes.headers.get('content-type') || 'image/png';
+    const contentType =
+      upstreamRes.headers.get('content-type') ||
+      (isFeatureInfo ? 'application/json' : 'image/png');
     const body = await upstreamRes.arrayBuffer();
 
     return new Response(body, {
       status: 200,
       headers: {
         'Content-Type': contentType,
-        'Cache-Control': 'public, s-maxage=86400, stale-while-revalidate=604800',
+        'Cache-Control': isFeatureInfo
+          ? 'public, s-maxage=300, stale-while-revalidate=3600'
+          : 'public, s-maxage=86400, stale-while-revalidate=604800',
         'Access-Control-Allow-Origin': '*',
       },
     });

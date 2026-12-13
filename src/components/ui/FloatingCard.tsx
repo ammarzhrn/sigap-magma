@@ -363,7 +363,7 @@ function VolcanoLivePanel({
               <Camera className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
               Kamera Pos Pengamatan ({validVisuals.length})
             </span>
-            <span className="text-[10px] font-medium text-slate-500">outpost-hub PVMBG</span>
+            <span className="text-[10px] font-medium text-slate-500">Pos Pengamatan PVMBG</span>
           </div>
 
           {validVisuals.length > 1 ? (
@@ -390,7 +390,7 @@ function VolcanoLivePanel({
                         {cam.sensor}
                       </span>
                     ) : null}
-                    <span className="max-w-[8rem] truncate">{cam.station.replace(/\s*\([^)]+\)/, '')}</span>
+                    <span title={cam.station} className="max-w-[8rem] truncate">{cam.station.replace(/\s*\([^)]+\)/, '')}</span>
                   </button>
                 );
               })}
@@ -541,6 +541,11 @@ function VolcanoBulletinSection({
   isLoading: boolean;
 }) {
   const [showAllVars, setShowAllVars] = useState(false);
+  const [isVenPhotoBroken, setIsVenPhotoBroken] = useState(false);
+
+  useEffect(() => {
+    setIsVenPhotoBroken(false);
+  }, [detail?.latestVen?.photoUrl]);
 
   if (isLoading && !detail) {
     return (
@@ -624,7 +629,7 @@ function VolcanoBulletinSection({
           <p className="mt-1.5 text-xs leading-relaxed text-slate-800">
             {latestVen.visualDescription}
           </p>
-          {latestVen.photoUrl ? (
+          {latestVen.photoUrl && !isVenPhotoBroken ? (
             <a
               href={latestVen.photoUrl}
               target="_blank"
@@ -636,6 +641,7 @@ function VolcanoBulletinSection({
                 src={latestVen.photoUrl}
                 alt={`Dokumentasi erupsi ${latestVen.volcanoName}`}
                 loading="lazy"
+                onError={() => setIsVenPhotoBroken(true)}
                 className="aspect-[16/9] w-full object-cover"
               />
             </a>
@@ -1548,7 +1554,7 @@ export function FloatingCard({
                     />
                     <button
                       type="submit"
-                      className="h-11 shrink-0 whitespace-nowrap rounded-xl bg-sky-600 px-4 text-xs font-bold text-white shadow-sm hover:bg-sky-700 active:scale-95 md:h-10 md:px-3.5"
+                      className="h-11 shrink-0 whitespace-nowrap rounded-xl bg-sky-600 px-4 text-xs font-bold text-white shadow-sm hover:bg-sky-700 active:scale-95 md:h-10 md:px-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                     >
                       Simpan
                     </button>
@@ -1624,7 +1630,7 @@ export function FloatingCard({
                   className={`h-1.5 w-1.5 rounded-full ${isLive ? 'bg-emerald-500' : 'bg-slate-400'}`}
                   aria-hidden="true"
                 />
-                {isLive ? 'LIVE' : offlineTimeLabel ? `OFFLINE · ${offlineTimeLabel}` : 'OFFLINE'}
+                {isLive ? 'LIVE' : offlineTimeLabel ? `LURING · ${offlineTimeLabel}` : 'LURING'}
               </span>
 
               <span
@@ -1758,7 +1764,7 @@ export function FloatingCard({
                   className={`h-1.5 w-1.5 rounded-full ${isLive ? 'bg-emerald-500' : 'bg-slate-400'}`}
                   aria-hidden="true"
                 />
-                {isLive ? 'LIVE' : offlineTimeLabel ? `OFFLINE · ${offlineTimeLabel}` : 'OFFLINE'}
+                {isLive ? 'LIVE' : offlineTimeLabel ? `LURING · ${offlineTimeLabel}` : 'LURING'}
               </span>
 
               <span
@@ -1829,15 +1835,18 @@ export function FloatingCard({
             </div>
           {/* Banner Mode Teknis (Penegasan Perbedaan Mode) */}
           {viewMode === 'TEKNIS' ? (
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-slate-100">
-              <span className="flex items-center gap-1.5 font-semibold">
-                <SlidersHorizontal className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-                Mode Teknis · Telemetri & Parameter PVMBG
-              </span>
-              <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-sky-300">
-                WGS84
-              </span>
-            </div>
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-sky-200/90 bg-gradient-to-r from-sky-50/90 via-white to-slate-50/90 px-3 py-2 text-xs text-slate-800">
+                <span className="flex items-center gap-2 font-semibold text-slate-800">
+                  <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-sky-600" aria-hidden="true" />
+                  <span>Mode Teknis · Telemetri & Parameter PVMBG</span>
+                </span>
+                <span
+                  title="World Geodetic System 1984 (EPSG:4326) — sistem referensi koordinat standar GPS & GIS"
+                  className="shrink-0 rounded-md border border-sky-200 bg-sky-100/80 px-2 py-0.5 font-mono text-[10px] font-bold tracking-wide text-sky-800"
+                >
+                  WGS84
+                </span>
+              </div>
           ) : null}
 
           {/* ================================================================ */}
@@ -1865,7 +1874,7 @@ export function FloatingCard({
 
               <p className="text-xs leading-relaxed text-slate-700">{activeHazard.summary}</p>
 
-              {/* CTA Utama: Safe Zone & Evakuasi */}
+              {/* CTA Utama: Zona Aman & Evakuasi */}
               <button
                 type="button"
                 aria-pressed={isSafeZoneVisible}
@@ -1879,8 +1888,8 @@ export function FloatingCard({
               >
                 <Route className="h-4 w-4 shrink-0" aria-hidden="true" />
                 {isSafeZoneVisible
-                  ? 'Sembunyikan Safe Zone & Arah Evakuasi'
-                  : 'Tampilkan Safe Zone & Arah Evakuasi'}
+                  ? 'Sembunyikan Zona Aman & Arah Evakuasi'
+                  : 'Tampilkan Zona Aman & Arah Evakuasi'}
               </button>
 
               {safeZone ? (
@@ -1979,38 +1988,46 @@ export function FloatingCard({
                 </p>
               ) : null}
 
-              {activeHazard.category === 'GUNUNG_API' ? (
-                <VolcanoBulletinSection
-                  detail={volcanoDetail}
-                  isLoading={isLoadingVolcanoDetail}
-                />
-              ) : null}
-
               {/* Perbedaan Tegas Mode Warga vs Mode Teknis */}
               {viewMode === 'WARGA' ? (
-                <div className="border-t border-slate-100 pt-3">
-                  <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
-                    Langkah yang Perlu Dilakukan
-                  </h3>
-                  <ol className="space-y-2">
-                    {mitigationSteps.map((step, index) => (
-                      <li
-                        key={`${index}-${step.slice(0, 16)}`}
-                        className="flex gap-2.5 text-xs text-slate-700"
-                      >
-                        <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-sky-100 text-[10px] font-bold text-sky-700">
-                          {index + 1}
-                        </span>
-                        <span className="leading-relaxed">{step}</span>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
+                <>
+                  <div className="border-t border-slate-100 pt-3">
+                    <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+                      Langkah yang Perlu Dilakukan
+                    </h3>
+                    <ol className="space-y-2">
+                      {mitigationSteps.map((step, index) => (
+                        <li
+                          key={`${index}-${step.slice(0, 16)}`}
+                          className="flex gap-2.5 text-xs text-slate-700"
+                        >
+                          <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-sky-100 text-[10px] font-bold text-sky-700">
+                            {index + 1}
+                          </span>
+                          <span className="leading-relaxed">{step}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                  {activeHazard.category === 'GUNUNG_API' ? (
+                    <VolcanoBulletinSection
+                      detail={volcanoDetail}
+                      isLoading={isLoadingVolcanoDetail}
+                    />
+                  ) : null}
+                </>
               ) : (
-                <div className="border-t border-slate-200 pt-3">
-                  <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-700">
-                    Telemetri & Parameter Teknis
-                  </h3>
+                <>
+                  {activeHazard.category === 'GUNUNG_API' ? (
+                    <VolcanoBulletinSection
+                      detail={volcanoDetail}
+                      isLoading={isLoadingVolcanoDetail}
+                    />
+                  ) : null}
+                  <div className="border-t border-slate-200 pt-3">
+                    <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-700">
+                      Telemetri & Parameter Teknis
+                    </h3>
                   <TechnicalVisualSection
                     hazard={activeHazard}
                     onOpenVisualSlide={onOpenVisualSlide}
@@ -2038,7 +2055,8 @@ export function FloatingCard({
                       </tbody>
                     </table>
                   </div>
-                </div>
+                  </div>
+                </>
               )}
             </section>
           ) : (
@@ -2130,7 +2148,7 @@ export function FloatingCard({
                       className={`h-1.5 w-1.5 rounded-full ${isSelected ? 'bg-white' : dotColor}`}
                       aria-hidden="true"
                     />
-                    <span className="max-w-[7.5rem] truncate">{evaluation.item.label}</span>
+                    <span title={evaluation.item.label} className="max-w-[7.5rem] truncate">{evaluation.item.label}</span>
                   </button>
                 );
               })}
@@ -2186,7 +2204,7 @@ export function FloatingCard({
                   />
                   <button
                     type="submit"
-                    className="h-9 shrink-0 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                    className="h-9 shrink-0 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                   >
                     Cek
                   </button>
@@ -2275,7 +2293,7 @@ export function FloatingCard({
                 />
                 <button
                   type="submit"
-                  className="h-8 shrink-0 rounded-md bg-sky-600 px-2.5 text-xs font-semibold text-white hover:bg-sky-700"
+                  className="h-8 shrink-0 rounded-md bg-sky-600 px-2.5 text-xs font-semibold text-white hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                 >
                   Simpan
                 </button>
@@ -2394,7 +2412,7 @@ export function FloatingCard({
                         }`}
                       >
                         <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span className="max-w-[8.5rem] truncate">{hazard.title}</span>
+                        <span title={hazard.title} className="max-w-[8.5rem] truncate">{hazard.title}</span>
                         {distanceKm !== null ? (
                           <span className="tabular-nums text-slate-500">
                             {distanceKm.toFixed(0)} km
@@ -2488,7 +2506,7 @@ export function FloatingCard({
                             >
                               <Icon className={`h-4 w-4 shrink-0 ${theme.text}`} aria-hidden="true" />
                               <div className="min-w-0 flex-1">
-                                <p className="truncate text-xs font-semibold">{hazard.title}</p>
+                                <p title={hazard.title} className="truncate text-xs font-semibold">{hazard.title}</p>
                                 <p className="text-[11px] text-slate-500">
                                   {CATEGORY_META[hazard.category].label}
                                   {distanceKm !== null ? ` · ${distanceKm.toFixed(1)} km` : ''}

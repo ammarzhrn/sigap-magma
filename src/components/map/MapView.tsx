@@ -576,7 +576,7 @@ function CustomMapControls({
               type="button"
               onClick={() => onSelectBasemap(id)}
               aria-pressed={isActive}
-              className={`h-full rounded-xl px-2.5 text-xs font-semibold transition max-md:px-2 max-md:text-[11px] ${
+              className={`h-full rounded-xl px-2.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 max-md:px-2 max-md:text-[11px] ${
                 isActive
                   ? 'bg-slate-900 text-white shadow-sm'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -637,6 +637,103 @@ function CustomMapControls({
   );
 }
 
+function PvmbgWmsFeatureCard({ active }: { active: boolean }) {
+  const map = useMap();
+  const [featureInfo, setFeatureInfo] = useState<{
+    zone: string;
+    detail: string;
+    coords: string;
+  } | null>(null);
+  const [isQuerying, setIsQuerying] = useState(false);
+
+  useEffect(() => {
+    if (!active) {
+      setFeatureInfo(null);
+      return;
+    }
+
+    const handleMapClick = async (event: { latlng: { lat: number; lng: number } }) => {
+      const { lat, lng } = event.latlng;
+      const bounds = map.getBounds();
+      const size = map.getSize();
+      const point = map.latLngToContainerPoint(event.latlng);
+      const params = new URLSearchParams({
+        service: 'WMS',
+        version: '1.1.1',
+        request: 'GetFeatureInfo',
+        layers: 'stakeholder_pvmbg:Jabar_Zonasi',
+        query_layers: 'stakeholder_pvmbg:Jabar_Zonasi',
+        info_format: 'application/json',
+        srs: 'EPSG:4326',
+        width: String(Math.max(1, Math.round(size.x))),
+        height: String(Math.max(1, Math.round(size.y))),
+        bbox: [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()].join(','),
+        x: String(Math.round(point.x)),
+        y: String(Math.round(point.y)),
+        feature_count: '1',
+      });
+
+      setIsQuerying(true);
+      try {
+        const res = await fetch(`/api/magma/wms?${params.toString()}`);
+        if (!res.ok) throw new Error('WMS query failed');
+        const data = (await res.json()) as {
+          features?: Array<{ properties?: Record<string, unknown> }>;
+        };
+        const props = data.features?.[0]?.properties;
+        if (props) {
+          const zone = String(
+            props.KELAS ?? props.ZONA ?? props.KERENTANAN ?? props.kelas ?? 'Zona Gerakan Tanah PVMBG',
+          );
+          const detail = String(
+            props.KETERANGAN ??
+              props.DESKRIPSI ??
+              props.keterangan ??
+              'Lapisan kerentanan gerakan tanah resmi PVMBG Jawa Barat.',
+          );
+          setFeatureInfo({
+            zone,
+            detail,
+            coords: `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
+          });
+        }
+      } catch {
+        // Pertahankan legenda jika klik berada di luar poligon Jabar
+      } finally {
+        setIsQuerying(false);
+      }
+    };
+
+    map.on('click', handleMapClick);
+    return () => {
+      map.off('click', handleMapClick);
+    };
+  }, [active, map]);
+
+  if (!active) return null;
+
+  return (
+    <div className="pointer-events-auto fixed bottom-6 left-3 z-[440] hidden max-w-xs rounded-2xl border border-amber-300/90 bg-white/95 p-3 text-xs shadow-lg backdrop-blur-md md:block">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-bold text-slate-900">Legenda Zona Longsor Jabar</span>
+        <span className="font-mono text-[10px] text-slate-500">WMS PVMBG</span>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-semibold">
+        <span className="rounded bg-red-100 px-1.5 py-0.5 text-red-800">Tinggi</span>
+        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">Menengah</span>
+        <span className="rounded bg-yellow-100 px-1.5 py-0.5 text-yellow-800">Rendah</span>
+        <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-800">Sangat Rendah</span>
+      </div>
+      <p className="mt-1.5 text-[11px] text-slate-500">
+        {isQuerying
+          ? 'Memeriksa atribut zona geologi pada titik klik…'
+          : featureInfo
+            ? `${featureInfo.zone} (${featureInfo.coords}): ${featureInfo.detail}`
+            : 'Ketuk area di Jawa Barat pada peta untuk melihat detail kelas kerentanan tanah.'}
+      </p>
+    </div>
+  );
+}
 export function MapView({
   initialCenter,
   userCoords,
@@ -880,7 +977,8 @@ export function MapView({
         {userCoords ? (
           <Marker position={toLatLng(userCoords)} icon={getUserIcon()} />
         ) : null}
-        </MapContainer>
+                <PvmbgWmsFeatureCard active={showPvmbgWms} />
+      </MapContainer>
       </div>
     </div>
   );

@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { BookOpen, FlaskConical, Menu, SlidersHorizontal, Users, X } from 'lucide-react';
+import Link from 'next/link';
+import { BookOpen, FileText, FlaskConical, Menu, SlidersHorizontal, Users, X } from 'lucide-react';
 import type { HazardSeverity } from '@/types/hazard';
 import { NEUTRAL_BADGE, SEVERITY_THEME, type ViewMode } from './uiShared';
 import { PWAInstallPrompt } from './PWAInstallPrompt';
@@ -105,7 +106,7 @@ export function TopBar({
             <span
               title={
                 offlineTimeLabel
-                  ? `Mode offline — menampilkan data terakhir pukul ${offlineTimeLabel}`
+                  ? `Mode luring — menampilkan data terakhir pukul ${offlineTimeLabel}`
                   : undefined
               }
               className={`flex items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-bold ${
@@ -122,7 +123,7 @@ export function TopBar({
                   }`}
                 />
               </span>
-              {isLive ? 'LIVE' : offlineTimeLabel ? `OFFLINE · ${offlineTimeLabel}` : 'OFFLINE'}
+              {isLive ? 'LANGSUNG' : offlineTimeLabel ? `LURING · ${offlineTimeLabel}` : 'LURING'}
             </span>
             <span className="text-sm text-slate-600">Lokasi Anda</span>
             <span
@@ -200,6 +201,14 @@ export function TopBar({
               )}
             </button>
 
+            <Link
+              href="/laporan"
+              className="hidden h-10 items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/90 px-4 text-sm font-semibold text-slate-700 shadow-lg backdrop-blur-md transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 md:flex"
+            >
+              <FileText className="h-4 w-4" aria-hidden="true" />
+              Laporan
+            </Link>
+
             <button
               type="button"
               onClick={onOpenEducation}
@@ -262,6 +271,16 @@ export function TopBar({
                       </span>
                     </button>
 
+                    <Link
+                      href="/laporan"
+                      role="menuitem"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                    >
+                      <FileText className="h-4 w-4 shrink-0 text-sky-600" aria-hidden="true" />
+                      Pusat Laporan
+                    </Link>
+
                     <button
                       type="button"
                       role="menuitem"
@@ -269,7 +288,7 @@ export function TopBar({
                         onOpenEducation();
                         setIsMobileMenuOpen(false);
                       }}
-                      className="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100"
+                      className="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                     >
                       <BookOpen className="h-4 w-4 shrink-0 text-slate-600" aria-hidden="true" />
                       Edukasi
