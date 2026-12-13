@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import L, { type LatLngTuple, type PathOptions } from 'leaflet';
 import {
   Circle,
+  CircleMarker,
   GeoJSON,
   MapContainer,
   Marker,
@@ -20,6 +21,7 @@ import type {
   HazardSeverity,
   KrbLevel,
   LngLat,
+  RouteSafetyAnalysis,
   UnifiedHazard,
   WatchlistItem,
 } from '@/types/hazard';
@@ -200,10 +202,6 @@ const HOME_SVG = svgIcon(
   '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
 );
 
-const SHIELD_CHECK_SVG = svgIcon(
-  '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
-);
-
 const iconCache = new Map<string, L.DivIcon>();
 
 function cachedIcon(key: string, factory: () => L.DivIcon): L.DivIcon {
@@ -332,6 +330,8 @@ export interface MapViewFocusRequest {
   nonce: number;
 }
 
+export type RoutePickTarget = 'ORIGIN' | 'DESTINATION';
+
 interface CameraControllerProps {
   userCoords: LngLat | null;
   selectedHazardId: string | null;
@@ -343,6 +343,8 @@ interface CameraControllerProps {
   isPickingLocation?: boolean;
   onPickLocation?: (coords: LngLat) => void;
   onCancelPick?: () => void;
+  routePickTarget?: RoutePickTarget | null;
+  onPickRouteEndpoint?: (coords: LngLat) => void;
   isLocatingUser?: boolean;
   onRequestMyLocation?: () => void;
 }
@@ -357,14 +359,21 @@ function CameraController({
   onMapCenterChange,
   isPickingLocation,
   onPickLocation,
+  routePickTarget,
+  onPickRouteEndpoint,
 }: CameraControllerProps) {
   const map = useMap();
   const hazardsRef = useRef(hazards);
   const isPickingRef = useRef(isPickingLocation);
   const onPickRef = useRef(onPickLocation);
+  const routePickTargetRef = useRef(routePickTarget);
+  const onRoutePickRef = useRef(onPickRouteEndpoint);
+
   useEffect(() => {
     isPickingRef.current = isPickingLocation;
     onPickRef.current = onPickLocation;
+    routePickTargetRef.current = routePickTarget;
+    onRoutePickRef.current = onPickRouteEndpoint;
   });
 
   useEffect(() => {
@@ -377,6 +386,11 @@ function CameraController({
       onMapCenterChange([center.lng, center.lat]);
     },
     click: (e) => {
+      if (routePickTargetRef.current && onRoutePickRef.current) {
+        onRoutePickRef.current([e.latlng.lng, e.latlng.lat]);
+        return;
+      }
+
       if (isPickingRef.current && onPickRef.current) {
         onPickRef.current([e.latlng.lng, e.latlng.lat]);
         return;
@@ -529,6 +543,12 @@ export interface MapViewProps {
   pickedCoords?: LngLat | null;
   onPickLocation?: (coords: LngLat) => void;
   onCancelPick?: () => void;
+  routePickTarget?: RoutePickTarget | null;
+  onPickRouteEndpoint?: (coords: LngLat) => void;
+  onCancelRoutePick?: () => void;
+  routeAnalysis?: RouteSafetyAnalysis | null;
+  routeOrigin?: RouteSafetyAnalysis['origin'] | null;
+  routeDestination?: RouteSafetyAnalysis['destination'] | null;
   isLocatingUser?: boolean;
   onRequestMyLocation?: () => void;
 }
@@ -699,7 +719,6 @@ function PvmbgWmsFeatureCard({ active }: { active: boolean }) {
 
   useEffect(() => {
     if (!active) {
-      setFeatureInfo(null);
       return;
     }
 
@@ -803,20 +822,48 @@ export function MapView({
   pickedCoords = null,
   onPickLocation,
   onCancelPick,
+  routePickTarget = null,
+  onPickRouteEndpoint,
+  onCancelRoutePick,
+  routeAnalysis = null,
+  routeOrigin = null,
+  routeDestination = null,
   isLocatingUser = false,
   onRequestMyLocation,
 }: MapViewProps) {
   const [activeBasemap, setActiveBasemap] = useState<BasemapId>('street');
   const [showPvmbgWms, setShowPvmbgWms] = useState(false);
-  const [snapshotTarget, setSnapshotTarget] = useState<{ coordinates: LngLat; radiusKm: number } | null>(null);
+  const snapshotScopeKey = `${selectedHazardId ?? ''}:${isSafeZoneVisible}`;
+  const snapshotScopeKeyRef = useRef(snapshotScopeKey);
+  useEffect(() => {
+    snapshotScopeKeyRef.current = snapshotScopeKey;
+  });
+  const [snapshotState, setSnapshotState] = useState<{
+    scopeKey: string;
+    coordinates: LngLat;
+    radiusKm: number;
+  } | null>(null);
+  const snapshotTarget = useMemo(
+    () =>
+      snapshotState && snapshotState.scopeKey === snapshotScopeKey
+        ? { coordinates: snapshotState.coordinates, radiusKm: snapshotState.radiusKm }
+        : null,
+    [snapshotState, snapshotScopeKey],
+  );
   const currentBasemap = BASEMAPS[activeBasemap];
 
   useEffect(() => {
     const onPrepare = (event: Event) => {
       const detail = (event as CustomEvent<{ coordinates: LngLat; radiusKm: number }>).detail;
-      if (detail) setSnapshotTarget({ coordinates: detail.coordinates, radiusKm: detail.radiusKm });
+      if (detail) {
+        setSnapshotState({
+          scopeKey: snapshotScopeKeyRef.current,
+          coordinates: detail.coordinates,
+          radiusKm: detail.radiusKm,
+        });
+      }
     };
-    const onRestore = () => setSnapshotTarget(null);
+    const onRestore = () => setSnapshotState(null);
     window.addEventListener('sigap:prepare-snapshot', onPrepare);
     window.addEventListener('sigap:restore-snapshot', onRestore);
     return () => {
@@ -824,10 +871,6 @@ export function MapView({
       window.removeEventListener('sigap:restore-snapshot', onRestore);
     };
   }, []);
-
-  useEffect(() => {
-    setSnapshotTarget(null);
-  }, [selectedHazardId, isSafeZoneVisible]);
 
   const effectiveReferenceCoords = referenceCoords ?? userCoords ?? selectedHazard?.coordinates ?? null;
 
@@ -870,7 +913,22 @@ export function MapView({
 
   return (
     <div className="relative h-full w-full">
-      {isPickingLocation ? (
+      {routePickTarget ? (
+        <div className="pointer-events-auto fixed left-1/2 top-20 z-[490] flex w-[calc(100%-1rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-blue-300/80 bg-blue-950/95 px-4 py-3 text-xs font-medium text-white shadow-2xl backdrop-blur-md max-md:top-[calc(var(--sigap-topbar-bottom,68px)+8px)]">
+          <span className="leading-snug">
+            {routePickTarget === 'ORIGIN'
+              ? 'Klik peta untuk menentukan titik asal rute.'
+              : 'Klik peta untuk menentukan tujuan rute.'}
+          </span>
+          <button
+            type="button"
+            onClick={() => onCancelRoutePick?.()}
+            className="shrink-0 rounded-xl bg-white/15 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/25"
+          >
+            Batal
+          </button>
+        </div>
+      ) : isPickingLocation ? (
         <div className="sigap-pick-banner pointer-events-auto fixed top-20 max-md:top-[calc(var(--sigap-topbar-bottom,68px)+8px)] left-1/2 z-[480] flex w-[calc(100%-1rem)] max-w-md -translate-x-1/2 transition-opacity duration-150 items-center justify-between gap-3 rounded-2xl border border-slate-700/80 bg-slate-900/95 px-4 py-2.5 text-xs font-medium text-white shadow-2xl backdrop-blur-md">
           <span className="leading-snug">
             {pickedCoords
@@ -938,7 +996,57 @@ export function MapView({
           onMapCenterChange={onMapCenterChange}
                 isPickingLocation={isPickingLocation}
         onPickLocation={onPickLocation}
+        routePickTarget={routePickTarget}
+        onPickRouteEndpoint={onPickRouteEndpoint}
       />
+
+        <>
+          {routeAnalysis ? (
+            <GeoJSON
+              key={`route-line-${routeAnalysis.origin.coordinates.join(',')}-${routeAnalysis.destination.coordinates.join(',')}`}
+              data={routeAnalysis.geometry}
+              style={{
+                color: '#2563eb',
+                weight: 5,
+                opacity: 0.92,
+                lineCap: 'round',
+                lineJoin: 'round',
+              }}
+            />
+          ) : null}
+
+          {routeOrigin ? (
+            <CircleMarker
+              key={`route-origin-${routeOrigin.coordinates.join(',')}`}
+              center={toLatLng(routeOrigin.coordinates)}
+              radius={7}
+              pathOptions={{
+                color: '#ffffff',
+                weight: 2,
+                fillColor: '#16a34a',
+                fillOpacity: 1,
+              }}
+            >
+              <Tooltip direction="top">Asal: {routeOrigin.label}</Tooltip>
+            </CircleMarker>
+          ) : null}
+
+          {routeDestination ? (
+            <CircleMarker
+              key={`route-destination-${routeDestination.coordinates.join(',')}`}
+              center={toLatLng(routeDestination.coordinates)}
+              radius={7}
+              pathOptions={{
+                color: '#ffffff',
+                weight: 2,
+                fillColor: '#dc2626',
+                fillOpacity: 1,
+              }}
+            >
+              <Tooltip direction="top">Tujuan: {routeDestination.label}</Tooltip>
+            </CircleMarker>
+          ) : null}
+        </>
 
         {/* Proyeksi Vektor Arah Sebaran Abu VONA PVMBG */}
         {ashPlumeAnalysis && selectedHazard ? (
@@ -1101,7 +1209,7 @@ export function MapView({
         {userCoords ? (
           <Marker position={toLatLng(userCoords)} icon={getUserIcon()} />
         ) : null}
-                <PvmbgWmsFeatureCard active={showPvmbgWms} />
+                {showPvmbgWms ? <PvmbgWmsFeatureCard active={showPvmbgWms} /> : null}
       </MapContainer>
       </div>
     </div>

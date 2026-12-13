@@ -154,6 +154,65 @@ export interface WatchlistEvaluation extends UserRiskAnalysis {
   item: WatchlistItem;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Route Hazard Check                                                         */
+/* -------------------------------------------------------------------------- */
+
+export type RouteEndpointSource = 'USER' | 'WATCHLIST' | 'PICKED' | 'MANUAL';
+
+export interface RouteEndpoint {
+  label: string;
+  coordinates: LngLat;
+  source: RouteEndpointSource;
+}
+
+export type RouteHazardHitType =
+  | 'HAZARD_RADIUS'
+  | 'KRB_ZONE'
+  | 'VONA_DIRECTION_CORRIDOR';
+
+export interface RouteKrbZoneHit {
+  id: string;
+  level: KrbLevel;
+  label: string;
+  description: string;
+}
+
+export interface RouteHazardHit {
+  hazardId: string;
+  hazardTitle: string;
+  category: HazardCategory;
+  severity: HazardSeverity;
+  hitTypes: RouteHazardHitType[];
+  /** Detail zona KRB yang benar-benar beririsan dengan rute. */
+  krbZones: RouteKrbZoneHit[];
+  /** Panjang gabungan segmen yang beririsan dengan zona milik bencana ini. */
+  intersectedLengthKm: number;
+  /** Titik awal irisan pertama ketika mengikuti arah rute dari asal ke tujuan. */
+  entryPoint?: LngLat;
+}
+
+/** Status temuan geometri; TIDAK_DITEMUKAN bukan jaminan rute aman. */
+export type RouteOverallStatus =
+  | 'ADA_IRISAN_ZONA_BAHAYA'
+  | 'INDIKASI_KORIDOR_VONA'
+  | 'TIDAK_DITEMUKAN';
+
+export interface RouteSafetyAnalysis {
+  origin: RouteEndpoint;
+  destination: RouteEndpoint;
+  geometry: Feature<LineString>;
+  distanceKm: number;
+  durationMinutes: number | null;
+  overallStatus: RouteOverallStatus;
+  highestSeverity: HazardSeverity | null;
+  /** Panjang gabungan segmen yang beririsan dengan minimal satu zona teranalisis. */
+  totalFindingLengthKm: number;
+  hits: RouteHazardHit[];
+  isFallbackStraightLine: boolean;
+}
+
+
 export type SourceStatus = {
   ok: boolean;
   count: number;

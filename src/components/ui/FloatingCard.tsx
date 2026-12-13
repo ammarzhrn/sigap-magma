@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 
 import type { KrbMatch } from '@/types/hazard';
 
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type FormEvent , useSyncExternalStore , useCallback } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -369,15 +369,40 @@ function VolcanoLivePanel({
   onImageError: (url: string) => void;
   onOpenSlideById?: (slideId: string) => void;
 }) {
-  const [brokenUrls, setBrokenUrls] = useState<ReadonlySet<string>>(new Set());
-  const [selectedVisualIdx, setSelectedVisualIdx] = useState(0);
-  const [selectedHeliIdx, setSelectedHeliIdx] = useState(0);
+  const [panelState, setPanelState] = useState<{
+    code: string;
+    brokenUrls: ReadonlySet<string>;
+    visualIdx: number;
+    heliIdx: number;
+  }>(() => ({ code: volcanoCode, brokenUrls: new Set(), visualIdx: 0, heliIdx: 0 }));
 
-  useEffect(() => {
-    setBrokenUrls(new Set());
-    setSelectedVisualIdx(0);
-    setSelectedHeliIdx(0);
-  }, [volcanoCode]);
+  const currentPanel =
+    panelState.code === volcanoCode
+      ? panelState
+      : { code: volcanoCode, brokenUrls: new Set<string>(), visualIdx: 0, heliIdx: 0 };
+  const brokenUrls = currentPanel.brokenUrls;
+  const selectedVisualIdx = currentPanel.visualIdx;
+  const selectedHeliIdx = currentPanel.heliIdx;
+
+  const setSelectedVisualIdx = (idx: number) => {
+    setPanelState((prev) => {
+      const base =
+        prev.code === volcanoCode
+          ? prev
+          : { code: volcanoCode, brokenUrls: new Set<string>(), visualIdx: 0, heliIdx: 0 };
+      return { ...base, visualIdx: idx };
+    });
+  };
+
+  const setSelectedHeliIdx = (idx: number) => {
+    setPanelState((prev) => {
+      const base =
+        prev.code === volcanoCode
+          ? prev
+          : { code: volcanoCode, brokenUrls: new Set<string>(), visualIdx: 0, heliIdx: 0 };
+      return { ...base, heliIdx: idx };
+    });
+  };
 
   const validVisuals = (liveData?.visuals ?? []).filter((item) => !brokenUrls.has(item.imageUrl));
   const validHelicorders = (liveData?.helicorders ?? []).filter(
@@ -391,10 +416,14 @@ function VolcanoLivePanel({
   const activeHeli = validHelicorders[safeHeliIdx] ?? null;
 
   const markBroken = (url: string) => {
-    setBrokenUrls((prev) => {
-      const next = new Set(prev);
+    setPanelState((prev) => {
+      const base =
+        prev.code === volcanoCode
+          ? prev
+          : { code: volcanoCode, brokenUrls: new Set<string>(), visualIdx: 0, heliIdx: 0 };
+      const next = new Set(base.brokenUrls);
       next.add(url);
-      return next;
+      return { ...base, brokenUrls: next };
     });
     onImageError(url);
   };
@@ -598,8 +627,11 @@ function VolcanoBulletinSection({
   isLoading: boolean;
 }) {
   const [showAllVars, setShowAllVars] = useState(false);
-  const [isVenPhotoBroken, setIsVenPhotoBroken] = useState(false);
+  const [brokenVenPhotoUrl, setBrokenVenPhotoUrl] = useState<string | null>(null);
   const [isVenPreviewOpen, setIsVenPreviewOpen] = useState(false);
+  const isVenPhotoBroken = Boolean(
+    detail?.latestVen?.photoUrl && brokenVenPhotoUrl === detail.latestVen.photoUrl,
+  );
 
   useEffect(() => {
     if (!isVenPreviewOpen) return;
@@ -611,10 +643,6 @@ function VolcanoBulletinSection({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isVenPreviewOpen]);
-
-  useEffect(() => {
-    setIsVenPhotoBroken(false);
-  }, [detail?.latestVen?.photoUrl]);
 
   if (isLoading && !detail) {
     return (
@@ -710,7 +738,7 @@ function VolcanoBulletinSection({
                 src={latestVen.photoUrl}
                 alt={`Dokumentasi erupsi ${latestVen.volcanoName}`}
                 loading="lazy"
-                onError={() => setIsVenPhotoBroken(true)}
+                onError={() => setBrokenVenPhotoUrl(latestVen.photoUrl ?? null)}
                 className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
               />
               <span className="pointer-events-none absolute bottom-2 right-2 rounded-md bg-slate-950/75 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
@@ -1101,6 +1129,15 @@ function formatHazardRecordedTimestamp(hazard: UnifiedHazard | null): string | n
   return `${prefix} · ${formatted} WIB`;
 }
 
+const subscribeNoopFc = () => () => {};
+let cachedInitialWatchlist: WatchlistItem[] | null | undefined;
+function getInitialWatchlistOnce(): WatchlistItem[] | null {
+  if (cachedInitialWatchlist === undefined) {
+    cachedInitialWatchlist = loadWatchlist();
+  }
+  return cachedInitialWatchlist;
+}
+
 export function FloatingCard({
   userCoords,
   mapCenter,
@@ -1152,17 +1189,20 @@ export function FloatingCard({
     });
   };
 
+  const effectiveHeaderScrolled = isExpanded && isHeaderScrolled;
+
   useEffect(() => {
     onExpandedChange?.(isExpanded);
-    if (!isExpanded) {
-      setIsHeaderScrolled(false);
-      if (cardBodyRef.current) cardBodyRef.current.scrollTop = 0;
+    if (!isExpanded && cardBodyRef.current) {
+      cardBodyRef.current.scrollTop = 0;
     }
   }, [isExpanded, onExpandedChange]);
 
   const [hasCopiedShare, setHasCopiedShare] = useState(false);
   const [shareToast, setShareToast] = useState<string | null>(null);
-  const [isSpeakingGuidance, setIsSpeakingGuidance] = useState(false);
+  const speechScopeKey = `${selectedHazardId ?? ''}:${viewMode}`;
+  const [speakingScopeKey, setSpeakingScopeKey] = useState<string | null>(null);
+  const isSpeakingGuidance = speakingScopeKey === speechScopeKey;
   const [isWhistleActive, setIsWhistleActive] = useState(false);
 
   useEffect(() => {
@@ -1174,7 +1214,6 @@ export function FloatingCard({
 
   useEffect(() => {
     stopVoiceGuidance();
-    setIsSpeakingGuidance(false);
   }, [selectedHazardId, viewMode]);
 
   // Auto-select hazard jika pengguna membuka tautan /?hazard=... dari WhatsApp
@@ -1191,9 +1230,63 @@ export function FloatingCard({
   const [isExploreOpen, setIsExploreOpen] = useState(false);
 
   /* ----- Watchlist & Konteks Audit Lokasi ----- */
-  const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
-  const [isWatchlistHydrated, setIsWatchlistHydrated] = useState(false);
-  const [activeContextKey, setActiveContextKey] = useState<AuditContextKey>('USER');
+  const hydratedWatchlist = useSyncExternalStore(
+    subscribeNoopFc,
+    getInitialWatchlistOnce,
+    () => null,
+  );
+  const [watchlistOverride, setWatchlistOverride] = useState<WatchlistItem[] | null>(null);
+  const watchlist = useMemo(
+    () => watchlistOverride ?? hydratedWatchlist ?? [],
+    [watchlistOverride, hydratedWatchlist],
+  );
+  const setWatchlist = useCallback(
+    (updater: WatchlistItem[] | ((current: WatchlistItem[]) => WatchlistItem[])) => {
+      setWatchlistOverride((prev) => {
+        const base = prev ?? hydratedWatchlist ?? [];
+        return typeof updater === 'function' ? updater(base) : updater;
+      });
+    },
+    [hydratedWatchlist],
+  );
+
+  const pickedCoordKey = pickedCoords
+    ? `${pickedCoords[0].toFixed(6)},${pickedCoords[1].toFixed(6)}`
+    : null;
+  const [contextSelection, setContextSelection] = useState<{
+    key: AuditContextKey;
+    externalId: string | null;
+    pickedKey: string | null;
+  }>({ key: 'USER', externalId: null, pickedKey: null });
+
+  const activeContextKey: AuditContextKey = useMemo(() => {
+    if (pickedCoordKey && contextSelection.pickedKey !== pickedCoordKey) {
+      return 'PICKED';
+    }
+    if (
+      externalSelectedWatchlistId &&
+      contextSelection.externalId !== externalSelectedWatchlistId &&
+      watchlist.some((item) => item.id === externalSelectedWatchlistId)
+    ) {
+      return `WATCHLIST:${externalSelectedWatchlistId}` as AuditContextKey;
+    }
+    if (contextSelection.key === 'PICKED' && !pickedCoordKey) {
+      return 'USER';
+    }
+    return contextSelection.key;
+  }, [pickedCoordKey, contextSelection, externalSelectedWatchlistId, watchlist]);
+
+  const setActiveContextKey = useCallback(
+    (nextKey: AuditContextKey) => {
+      setContextSelection({
+        key: nextKey,
+        externalId: externalSelectedWatchlistId,
+        pickedKey: pickedCoordKey,
+      });
+    },
+    [externalSelectedWatchlistId, pickedCoordKey],
+  );
+
   const [isPointPickerPanelOpen, setIsPointPickerPanelOpen] = useState(false);
   const [manualInput, setManualInput] = useState('');
   const [saveLabel, setSaveLabel] = useState('');
@@ -1205,37 +1298,14 @@ export function FloatingCard({
   });
 
   useEffect(() => {
-    if (!externalSelectedWatchlistId) return;
-    if (watchlist.some((item) => item.id === externalSelectedWatchlistId)) {
-      setActiveContextKey(`WATCHLIST:${externalSelectedWatchlistId}`);
-    }
-  }, [externalSelectedWatchlistId, watchlist]);
-
-  useEffect(() => {
-    setWatchlist(loadWatchlist());
-    setIsWatchlistHydrated(true);
-  }, []);
-
-  useEffect(() => {
-    if (!isWatchlistHydrated) return;
+    if (hydratedWatchlist === null) return;
     try {
       window.localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(watchlist));
     } catch {
       /* penyimpanan penuh / diblokir: abaikan, state tetap berjalan di memori */
     }
     onWatchlistChangeRef.current?.(watchlist);
-  }, [watchlist, isWatchlistHydrated]);
-
-  // Otomatis pindah konteks audit ke PICKED saat user mengetuk titik pada peta
-  useEffect(() => {
-    if (pickedCoords) {
-      setActiveContextKey('PICKED');
-      setIsPointPickerPanelOpen(false);
-      setFormError(null);
-    } else if (activeContextKey === 'PICKED') {
-      setActiveContextKey('USER');
-    }
-  }, [pickedCoords, activeContextKey]);
+  }, [watchlist, hydratedWatchlist]);
 
   // Sinkronkan tinggi panel bawah (collapsed card atau simulation dock) ke --sigap-card-offset
   useEffect(() => {
@@ -1298,10 +1368,11 @@ export function FloatingCard({
 
   /* ----- Analisis spasial ----- */
   const appliedMultiplier = isSimulationActive ? radiusMultiplier : 1;
+  const deferredMultiplier = useDeferredValue(appliedMultiplier);
 
   const effectiveHazards = useMemo(
-    () => applyRadiusMultiplier(hazards, appliedMultiplier),
-    [hazards, appliedMultiplier],
+    () => applyRadiusMultiplier(hazards, deferredMultiplier),
+    [hazards, deferredMultiplier],
   );
 
   const userAnalysis = useMemo<UserRiskAnalysis | null>(
@@ -1443,23 +1514,29 @@ export function FloatingCard({
     [activeAuditTarget.coords, effectiveHazards],
   );
 
-  const [locationAudit, setLocationAudit] = useState<GeohazardLocationAudit | null>(null);
-  const [isAuditingLocation, setIsAuditingLocation] = useState(false);
-
   const auditQueryKey = activeAuditTarget.coords
     ? `${activeAuditTarget.coords[1].toFixed(3)},${activeAuditTarget.coords[0].toFixed(3)}`
     : null;
 
+  const [auditState, setAuditState] = useState<{
+    queryKey: string;
+    data: GeohazardLocationAudit | null;
+    loading: boolean;
+  }>({ queryKey: '', data: null, loading: false });
+
+  const locationAudit =
+    auditQueryKey && auditState.queryKey === auditQueryKey ? auditState.data : null;
+  const isAuditingLocation = Boolean(
+    auditQueryKey && (auditState.queryKey !== auditQueryKey || auditState.loading),
+  );
+
   useEffect(() => {
     if (!auditQueryKey) {
-      setLocationAudit(null);
-      setIsAuditingLocation(false);
       return;
     }
 
     const [latStr, lngStr] = auditQueryKey.split(',');
     const controller = new AbortController();
-    setIsAuditingLocation(true);
 
     fetch(`/api/magma/my-location?lat=${encodeURIComponent(latStr)}&lng=${encodeURIComponent(lngStr)}`, {
       signal: controller.signal,
@@ -1469,16 +1546,11 @@ export function FloatingCard({
         return (await res.json()) as GeohazardLocationAudit;
       })
       .then((data) => {
-        setLocationAudit(data);
+        setAuditState({ queryKey: auditQueryKey, data, loading: false });
       })
       .catch((error) => {
         if (error instanceof DOMException && error.name === 'AbortError') return;
-        setLocationAudit(null);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setIsAuditingLocation(false);
-        }
+        setAuditState({ queryKey: auditQueryKey, data: null, loading: false });
       });
 
     return () => controller.abort();
@@ -1930,19 +2002,19 @@ export function FloatingCard({
             <button
               type="button"
               onClick={() => cardBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
-              aria-hidden={!isHeaderScrolled}
-              tabIndex={isHeaderScrolled ? 0 : -1}
+              aria-hidden={!effectiveHeaderScrolled}
+              tabIndex={effectiveHeaderScrolled ? 0 : -1}
               className={`absolute inset-x-0 -top-px z-20 items-center justify-between gap-2 border-b border-slate-200/80 bg-white/85 px-4 py-2.5 text-left shadow-[0_6px_16px_-8px_rgba(15,23,42,0.12)] backdrop-blur-md transition-opacity duration-300 ease-out motion-reduce:transition-none ${
                 isExpanded ? 'flex' : 'hidden md:flex'
               } ${
-                isHeaderScrolled
+                effectiveHeaderScrolled
                   ? 'pointer-events-auto opacity-100'
                   : 'pointer-events-none opacity-0'
               }`}
             >
               <span
                 className={`flex min-w-0 flex-1 items-center justify-between gap-2 transition-transform duration-300 ease-out motion-reduce:transition-none ${
-                  isHeaderScrolled ? 'translate-y-0' : 'translate-y-1.5'
+                  effectiveHeaderScrolled ? 'translate-y-0' : 'translate-y-1.5'
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-2">
@@ -2264,7 +2336,7 @@ export function FloatingCard({
                     onClick={() => {
                       if (isSpeakingGuidance) {
                         stopVoiceGuidance();
-                        setIsSpeakingGuidance(false);
+                        setSpeakingScopeKey(null);
                         return;
                       }
                       const ashInfo =
@@ -2277,10 +2349,10 @@ export function FloatingCard({
                           : `Posisi Anda berada di luar radius bahaya pada jarak ${activeDistanceKm ?? safeZone.userDistanceKm} kilometer dari pusat bencana. `
                         : '';
                       const script = `Informasi kebencanaan: ${activeHazard.title}, status ${activeHazard.severity}. ${navInfo}${ashInfo}${mitigationSteps[0] ?? activeHazard.advice}`;
-                      setIsSpeakingGuidance(true);
+                      setSpeakingScopeKey(speechScopeKey);
                       void speakVoiceGuidance(script, {
-                        onEnd: () => setIsSpeakingGuidance(false),
-                        onError: () => setIsSpeakingGuidance(false),
+                        onEnd: () => setSpeakingScopeKey(null),
+                        onError: () => setSpeakingScopeKey(null),
                         onNoIndonesianVoice: () => {
                           setShareToast(
                             'Suara Bahasa Indonesia belum terpasang di perangkat ini; memakai suara bawaan sistem.',
@@ -2288,7 +2360,7 @@ export function FloatingCard({
                           window.setTimeout(() => setShareToast(null), 4000);
                         },
                       }).then((started) => {
-                        if (!started) setIsSpeakingGuidance(false);
+                        if (!started) setSpeakingScopeKey(null);
                       });
                     }}
                     className={`flex h-10 w-full items-center justify-center gap-2 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
@@ -2608,7 +2680,7 @@ export function FloatingCard({
             </div>
 
             {/* Panel Aksi Cepat: Ketuk di Peta atau Input Koordinat (Tanpa Wajib Simpan) */}
-            {isPointPickerPanelOpen ? (
+            {isPointPickerPanelOpen && !pickedCoords ? (
               <div className="space-y-2 rounded-xl border border-sky-200 bg-white p-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <button

@@ -1,10 +1,11 @@
 'use client';
 
 import { resolveBrowserLocation, type GeolocationFailure } from "@/lib/geolocation";
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState , useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
 import { Check, Info, ShieldAlert, X, type LucideIcon } from 'lucide-react';
-import type { MapViewFocusRequest } from '@/components/map/MapView';
+import type { MapViewFocusRequest, RoutePickTarget } from '@/components/map/MapView';
+import { RouteHazardPanel } from '@/components/ui/RouteHazardPanel';
 import { EducationDrawer } from '@/components/ui/EducationDrawer';
 import { FloatingCard } from '@/components/ui/FloatingCard';
 import { MapVisualPreviewCard } from '@/components/ui/MapVisualPreviewCard';
@@ -17,10 +18,14 @@ import {
 import { TopBar } from '@/components/ui/TopBar';
 import { applyRadiusMultiplier, type ViewMode } from '@/components/ui/uiShared';
 import { analyzeUserRisk } from '@/lib/spatialEngine';
+import { createRouteHazardAnalyzer } from '@/lib/routeHazardEngine';
 import type {
   HazardCategory,
   HazardsApiResponse,
   LngLat,
+  RouteEndpoint,
+  RouteSafetyAnalysis,
+  SourceStatus,
   UnifiedHazard,
   WatchlistItem,
 } from '@/types/hazard';
@@ -74,10 +79,178 @@ function saveLocationPref(pref: SavedLocationPref): void {
   }
 }
 
+type HazardSources = HazardsApiResponse['meta']['sources'];
+
+interface RouteCandidate {
+  geometry: RouteSafetyAnalysis['geometry'];
+  durationSeconds: number;
+  distanceMeters: number;
+}
+
+interface RouteCalculation {
+  origin: RouteEndpoint;
+  destination: RouteEndpoint;
+  candidates: RouteCandidate[];
+  originSnapCoordinates: LngLat;
+  destinationSnapCoordinates: LngLat;
+  originToleranceKm: number;
+  destinationToleranceKm: number;
+  originSnapDistanceMeters: number;
+  destinationSnapDistanceMeters: number;
+  attribution: string;
+}
+
+interface RouteApiSuccess {
+  candidates: RouteCandidate[];
+  endpointTolerancesKm: { origin: number; destination: number };
+  originSnapCoordinates: LngLat;
+  destinationSnapCoordinates: LngLat;
+  originSnapDistanceMeters: number;
+  destinationSnapDistanceMeters: number;
+  attribution: string;
+}
+
+function isRouteRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseRouteApiSuccess(value: unknown): RouteApiSuccess {
+  if (!isRouteRecord(value) || !Array.isArray(value.candidates)) {
+    throw new Error('Respons routing tidak memiliki daftar kandidat yang valid.');
+  }
+
+  const candidates: RouteCandidate[] = value.candidates.flatMap((item) => {
+    if (!isRouteRecord(item) || !isRouteRecord(item.geometry)) return [];
+
+    const raw = item.geometry;
+    if (
+      raw.type !== 'Feature' ||
+      !isRouteRecord(raw.geometry) ||
+      raw.geometry.type !== 'LineString' ||
+      !Array.isArray(raw.geometry.coordinates) ||
+      raw.geometry.coordinates.length < 2
+    ) return [];
+
+    const valid = raw.geometry.coordinates.every((position) =>
+      Array.isArray(position) &&
+      position.length >= 2 &&
+      typeof position[0] === 'number' &&
+      Number.isFinite(position[0]) &&
+      position[0] >= -180 &&
+      position[0] <= 180 &&
+      typeof position[1] === 'number' &&
+      Number.isFinite(position[1]) &&
+      position[1] >= -90 &&
+      position[1] <= 90
+    );
+
+    if (
+      !valid ||
+      typeof item.distanceMeters !== 'number' ||
+      !Number.isFinite(item.distanceMeters) ||
+      item.distanceMeters <= 0 ||
+      typeof item.durationSeconds !== 'number' ||
+      !Number.isFinite(item.durationSeconds) ||
+      item.durationSeconds < 0
+    ) return [];
+
+    return [{
+      geometry: raw as unknown as RouteSafetyAnalysis['geometry'],
+      distanceMeters: item.distanceMeters,
+      durationSeconds: item.durationSeconds,
+    }];
+  });
+
+  const tolerances = value.endpointTolerancesKm;
+  const waypoints = value.snappedWaypoints;
+
+  const readCoordinates = (point: unknown): LngLat | null => {
+    if (!isRouteRecord(point) || !Array.isArray(point.coordinates)) return null;
+    const [lng, lat] = point.coordinates;
+    if (
+      typeof lng !== 'number' || !Number.isFinite(lng) || lng < -180 || lng > 180 ||
+      typeof lat !== 'number' || !Number.isFinite(lat) || lat < -90 || lat > 90
+    ) return null;
+    return [lng, lat];
+  };
+
+  if (
+    candidates.length === 0 ||
+    !isRouteRecord(tolerances) ||
+    typeof tolerances.origin !== 'number' ||
+    !Number.isFinite(tolerances.origin) ||
+    tolerances.origin < 0 ||
+    typeof tolerances.destination !== 'number' ||
+    !Number.isFinite(tolerances.destination) ||
+    tolerances.destination < 0 ||
+    !isRouteRecord(waypoints) ||
+    !isRouteRecord(waypoints.origin) ||
+    !isRouteRecord(waypoints.destination) ||
+    typeof waypoints.origin.distanceMeters !== 'number' ||
+    !Number.isFinite(waypoints.origin.distanceMeters) ||
+    waypoints.origin.distanceMeters < 0 ||
+    typeof waypoints.destination.distanceMeters !== 'number' ||
+    !Number.isFinite(waypoints.destination.distanceMeters) ||
+    waypoints.destination.distanceMeters < 0 ||
+    typeof value.attribution !== 'string'
+  ) {
+    throw new Error('Metadata routing atau snapping tidak lengkap.');
+  }
+
+  const originSnapCoordinates = readCoordinates(waypoints.origin);
+  const destinationSnapCoordinates = readCoordinates(waypoints.destination);
+
+  if (!originSnapCoordinates || !destinationSnapCoordinates) {
+    throw new Error('Koordinat waypoint hasil snapping tidak valid.');
+  }
+
+  return {
+    candidates,
+    endpointTolerancesKm: {
+      origin: tolerances.origin,
+      destination: tolerances.destination,
+    },
+    originSnapCoordinates,
+    destinationSnapCoordinates,
+    originSnapDistanceMeters: waypoints.origin.distanceMeters,
+    destinationSnapDistanceMeters: waypoints.destination.distanceMeters,
+    attribution: value.attribution,
+  };
+}
+
 interface HazardsSnapshot {
   hazards: UnifiedHazard[];
   generatedAt: string;
   savedAt: string;
+  /** Tidak tersedia pada snapshot v1 lama. */
+  sources?: HazardSources;
+}
+
+function isSourceStatus(value: unknown): value is SourceStatus {
+  if (typeof value !== 'object' || value === null) return false;
+
+  const candidate = value as Record<string, unknown>;
+
+  return (
+    typeof candidate.ok === 'boolean' &&
+    typeof candidate.count === 'number' &&
+    Number.isFinite(candidate.count) &&
+    candidate.count >= 0 &&
+    (candidate.error === undefined || typeof candidate.error === 'string')
+  );
+}
+
+function isHazardSources(value: unknown): value is HazardSources {
+  if (typeof value !== 'object' || value === null) return false;
+
+  const candidate = value as Record<string, unknown>;
+
+  return (
+    isSourceStatus(candidate.MAGMA_API) &&
+    isSourceStatus(candidate.BMKG) &&
+    isSourceStatus(candidate.USGS) &&
+    isSourceStatus(candidate.MAGMA_MOCK)
+  );
 }
 
 function loadHazardsSnapshot(): HazardsSnapshot | null {
@@ -94,19 +267,25 @@ function loadHazardsSnapshot(): HazardsSnapshot | null {
       hazards: candidate.hazards as UnifiedHazard[],
       generatedAt: candidate.generatedAt,
       savedAt: typeof candidate.savedAt === 'string' ? candidate.savedAt : candidate.generatedAt,
+      sources: isHazardSources(candidate.sources) ? candidate.sources : undefined,
     };
   } catch {
     return null;
   }
 }
 
-function saveHazardsSnapshot(hazards: UnifiedHazard[], generatedAt: string): void {
+function saveHazardsSnapshot(
+  hazards: UnifiedHazard[],
+  generatedAt: string,
+  sources: HazardSources,
+): void {
   if (hazards.length === 0) return;
   try {
     const snapshot: HazardsSnapshot = {
       hazards,
       generatedAt,
       savedAt: new Date().toISOString(),
+      sources,
     };
     window.localStorage.setItem(HAZARDS_SNAPSHOT_KEY, JSON.stringify(snapshot));
   } catch {
@@ -186,18 +365,63 @@ function ToastBubble({ toast, onDismiss }: { toast: ToastState; onDismiss: () =>
 /* Halaman utama                                                              */
 /* -------------------------------------------------------------------------- */
 
+const subscribeNoop = () => () => {};
+let cachedInitialSnapshot: ReturnType<typeof loadHazardsSnapshot> | undefined;
+function getClientSnapshotOnce() {
+  if (cachedInitialSnapshot === undefined) {
+    cachedInitialSnapshot = loadHazardsSnapshot();
+  }
+  return cachedInitialSnapshot;
+}
+
+let cachedSharedHazardId: string | null | undefined;
+function getSharedHazardIdOnce(): string | null {
+  if (cachedSharedHazardId === undefined) {
+    cachedSharedHazardId =
+      new URLSearchParams(window.location.search).get('hazard')?.trim() || null;
+  }
+  return cachedSharedHazardId;
+}
+
+let cachedDefaultCoords: LngLat | null | undefined;
+function getSavedDefaultCoordsOnce(): LngLat | null {
+  if (cachedDefaultCoords === undefined) {
+    const pref = loadLocationPref();
+    cachedDefaultCoords = pref?.mode === 'DEFAULT' ? pref.coordinates : null;
+  }
+  return cachedDefaultCoords;
+}
+
+function subscribeOnlineStatus(callback: () => void): () => void {
+  window.addEventListener('online', callback);
+  window.addEventListener('offline', callback);
+  return () => {
+    window.removeEventListener('online', callback);
+    window.removeEventListener('offline', callback);
+  };
+}
+
+function getBrowserOnlineStatus(): boolean {
+  return window.navigator.onLine;
+}
+
 export default function HomePage() {
-  const [userCoords, setUserCoords] = useState<LngLat | null>(null);
+  const [userCoordsState, setUserCoords] = useState<LngLat | null | undefined>(undefined);
   const [isPermissionModalOpen, setIsPermissionModalOpen] = useState(false);
   const [isLocatingUser, setIsLocatingUser] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('WARGA');
   const [isSimulationActive, setIsSimulationActive] = useState(false);
   const [radiusMultiplier, setRadiusMultiplier] = useState(1);
-  const [selectedHazardId, setSelectedHazardId] = useState<string | null>(null);
-  const [isSafeZoneVisible, setIsSafeZoneVisible] = useState(false);
+  const [selectedHazardIdState, setSelectedHazardId] = useState<string | null | undefined>(undefined);
+  const [isSafeZoneVisibleState, setIsSafeZoneVisible] = useState<boolean | undefined>(undefined);
   const [safeZoneFocusNonce, setSafeZoneFocusNonce] = useState(0);
   const [isCardExpanded, setIsCardExpanded] = useState(false);
-  const [lightboxSlideIndex, setLightboxSlideIndex] = useState<number | null>(null);
+  const [lightboxState, setLightboxState] = useState<{
+    hazardId: string | undefined;
+    index: number;
+  } | null>(null);
+
+
   const [isEducationOpen, setIsEducationOpen] = useState(false);
   const [activeEducationCategory, setActiveEducationCategory] = useState<HazardCategory | null>(null);
   const [mapCenter, setMapCenter] = useState<LngLat>(DEFAULT_LOCATION.coordinates);
@@ -208,10 +432,51 @@ export default function HomePage() {
   const [externalWatchlistId, setExternalWatchlistId] = useState<string | null>(null);
   const [focusRequest, setFocusRequest] = useState<MapViewFocusRequest | null>(null);
 
-  const [hazards, setHazards] = useState<UnifiedHazard[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isLive, setIsLive] = useState(true);
-  const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
+  const [routeOrigin, setRouteOrigin] = useState<RouteEndpoint | null>(null);
+  const [routeDestination, setRouteDestination] = useState<RouteEndpoint | null>(null);
+  const [routePickTarget, setRoutePickTarget] = useState<RoutePickTarget | null>(null);
+  const [routeCalculation, setRouteCalculation] = useState<RouteCalculation | null>(null);
+  const [isRouteLoading, setIsRouteLoading] = useState(false);
+  const [routeError, setRouteError] = useState<string | null>(null);
+  const routeRequestIdRef = useRef(0);
+
+  const [liveHazards, setHazards] = useState<UnifiedHazard[] | null>(null);
+  const [isLoadingState, setIsLoading] = useState<boolean>(true);
+  const [isFeedOnline, setIsLive] = useState<boolean>(true);
+  const [liveLastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
+  const [liveHazardSources, setHazardSources] = useState<HazardSources | null>(null);
+
+
+
+  const clientSnapshot = useSyncExternalStore(subscribeNoop, getClientSnapshotOnce, () => null);
+  const isBrowserOnline = useSyncExternalStore(
+    subscribeOnlineStatus,
+    getBrowserOnlineStatus,
+    () => true,
+  );
+  const sharedHazardIdFromUrl = useSyncExternalStore(
+    subscribeNoop,
+    getSharedHazardIdOnce,
+    () => null,
+  );
+  const savedDefaultCoords = useSyncExternalStore(
+    subscribeNoop,
+    getSavedDefaultCoordsOnce,
+    () => null,
+  );
+
+  const hazards = useMemo(() => liveHazards ?? clientSnapshot?.hazards ?? [], [liveHazards, clientSnapshot]);
+  const lastUpdatedAt = liveLastUpdatedAt ?? clientSnapshot?.generatedAt ?? null;
+  const hazardSources = liveHazardSources ?? clientSnapshot?.sources ?? null;
+  const isLoading = isLoadingState && hazards.length === 0;
+  const isLive = isBrowserOnline && isFeedOnline;
+  const userCoords = userCoordsState !== undefined ? userCoordsState : savedDefaultCoords;
+  const selectedHazardId =
+    selectedHazardIdState !== undefined ? selectedHazardIdState : sharedHazardIdFromUrl;
+  const isSafeZoneVisible =
+    isSafeZoneVisibleState !== undefined
+      ? isSafeZoneVisibleState
+      : Boolean(sharedHazardIdFromUrl);
 
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastIdRef = useRef(0);
@@ -267,28 +532,11 @@ export default function HomePage() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  /* ----- Hydrate snapshot offline, deep-link ?hazard=..., & preferensi lokasi ----- */
+  /* ----- Preferensi lokasi & silent geolocation ----- */
   useEffect(() => {
-    const snapshot = loadHazardsSnapshot();
-    if (snapshot && !hasLoadedFreshDataRef.current) {
-      setHazards(snapshot.hazards);
-      setLastUpdatedAt(snapshot.generatedAt);
-      setIsLoading(false);
-      if (!window.navigator.onLine) {
-        setIsLive(false);
-      }
-    }
-
-    const params = new URLSearchParams(window.location.search);
-    const sharedHazardId = params.get('hazard')?.trim() || null;
-    if (sharedHazardId) {
-      setSelectedHazardId(sharedHazardId);
-      setIsSafeZoneVisible(true);
-    }
-
+    const sharedHazardId = getSharedHazardIdOnce();
     const savedPref = loadLocationPref();
     if (savedPref?.mode === 'DEFAULT') {
-      setUserCoords(savedPref.coordinates);
       return;
     }
 
@@ -327,7 +575,7 @@ export default function HomePage() {
         })
         .catch(() => setIsPermissionModalOpen(true));
     } else {
-      setIsPermissionModalOpen(true);
+      queueMicrotask(() => setIsPermissionModalOpen(true));
     }
   }, []);
 
@@ -351,6 +599,7 @@ export default function HomePage() {
         hasLoadedFreshDataRef.current = true;
         setHazards(body.hazards);
         setLastUpdatedAt(body.meta.generatedAt);
+        setHazardSources(body.meta.sources);
         setIsLive(
           window.navigator.onLine &&
             Boolean(
@@ -359,7 +608,7 @@ export default function HomePage() {
                 body.meta.sources.USGS.ok,
             ),
         );
-        saveHazardsSnapshot(body.hazards, body.meta.generatedAt);
+        saveHazardsSnapshot(body.hazards, body.meta.generatedAt, body.meta.sources);
         hasNotifiedFetchFailureRef.current = false;
       } catch (error) {
         if (!isActive || (error instanceof DOMException && error.name === 'AbortError')) return;
@@ -398,11 +647,118 @@ export default function HomePage() {
 
   /* ----- Turunan: radius simulasi, analisis, bencana aktif ----- */
   const appliedMultiplier = isSimulationActive ? radiusMultiplier : 1;
+  const deferredMultiplier = useDeferredValue(appliedMultiplier);
 
   const effectiveHazards = useMemo(
-    () => applyRadiusMultiplier(hazards, appliedMultiplier),
-    [hazards, appliedMultiplier],
+    () => applyRadiusMultiplier(hazards, deferredMultiplier),
+    [hazards, deferredMultiplier],
   );
+
+  const routeAnalysisResult = useMemo(() => {
+    if (!routeCalculation) {
+      return {
+        analysis: null,
+        error: null,
+        candidateCount: 0,
+        selectedCandidateIndex: -1,
+        allCandidatesImpacted: false,
+      };
+    }
+
+    try {
+      const analyze = createRouteHazardAnalyzer(effectiveHazards);
+      const evaluated = routeCalculation.candidates.map((candidate, index) => ({
+        index,
+        candidate,
+        analysis: analyze(
+          routeCalculation.origin,
+          routeCalculation.destination,
+          candidate.geometry,
+          {
+            durationMinutes: candidate.durationSeconds / 60,
+            originSnapCoordinates: routeCalculation.originSnapCoordinates,
+            destinationSnapCoordinates: routeCalculation.destinationSnapCoordinates,
+            originToleranceKm: routeCalculation.originToleranceKm,
+            destinationToleranceKm: routeCalculation.destinationToleranceKm,
+            isFallbackStraightLine: false,
+          },
+        ),
+      }));
+
+      const severityRank: Record<string, number> = {
+        AWAS: 4,
+        SIAGA: 3,
+        WASPADA: 2,
+        AMAN: 0,
+      };
+
+      const hasDangerIntersection = (analysis: RouteSafetyAnalysis) =>
+        analysis.hits.some((hit) =>
+          hit.hitTypes.includes('HAZARD_RADIUS') ||
+          hit.hitTypes.includes('KRB_ZONE')
+        );
+
+      evaluated.sort((a, b) => {
+        const dangerDifference =
+          Number(hasDangerIntersection(a.analysis)) -
+          Number(hasDangerIntersection(b.analysis));
+        if (dangerDifference !== 0) return dangerDifference;
+
+        const severityA = Math.max(
+          0,
+          ...a.analysis.hits
+            .filter((hit) =>
+              hit.hitTypes.includes('HAZARD_RADIUS') ||
+              hit.hitTypes.includes('KRB_ZONE')
+            )
+            .map((hit) => severityRank[hit.severity] ?? 0),
+        );
+        const severityB = Math.max(
+          0,
+          ...b.analysis.hits
+            .filter((hit) =>
+              hit.hitTypes.includes('HAZARD_RADIUS') ||
+              hit.hitTypes.includes('KRB_ZONE')
+            )
+            .map((hit) => severityRank[hit.severity] ?? 0),
+        );
+        if (severityA !== severityB) return severityA - severityB;
+
+        if (a.analysis.totalFindingLengthKm !== b.analysis.totalFindingLengthKm) {
+          return a.analysis.totalFindingLengthKm - b.analysis.totalFindingLengthKm;
+        }
+
+        const vonaA = a.analysis.hits.some((hit) =>
+          hit.hitTypes.includes('VONA_DIRECTION_CORRIDOR')
+        );
+        const vonaB = b.analysis.hits.some((hit) =>
+          hit.hitTypes.includes('VONA_DIRECTION_CORRIDOR')
+        );
+        if (vonaA !== vonaB) return Number(vonaA) - Number(vonaB);
+
+        return a.candidate.durationSeconds - b.candidate.durationSeconds;
+      });
+
+      const selected = evaluated[0];
+      return {
+        analysis: selected.analysis,
+        error: null,
+        candidateCount: evaluated.length,
+        selectedCandidateIndex: selected.index,
+        allCandidatesImpacted: evaluated.every(({ analysis }) =>
+          hasDangerIntersection(analysis)
+        ),
+      };
+    } catch (error) {
+      return {
+        analysis: null,
+        error: error instanceof Error ? error.message : 'Analisis geometri rute gagal.',
+        candidateCount: routeCalculation.candidates.length,
+        selectedCandidateIndex: -1,
+        allCandidatesImpacted: false,
+      };
+    }
+  }, [routeCalculation, effectiveHazards]);
 
   const userAnalysis = useMemo(
     () => (userCoords ? analyzeUserRisk(userCoords, effectiveHazards) : null),
@@ -421,16 +777,24 @@ export default function HomePage() {
 
   const { slides: activeVisualSlides, markBrokenUrl } = useHazardVisuals(activeHazard);
 
-  useEffect(() => {
-    setLightboxSlideIndex(null);
-  }, [activeHazard?.id]);
+  const lightboxSlideIndex =
+    lightboxState && lightboxState.hazardId === activeHazard?.id ? lightboxState.index : null;
+
+  const setLightboxSlideIndex = useCallback(
+    (nextIdx: number | null) => {
+      setLightboxState(
+        nextIdx === null ? null : { hazardId: activeHazard?.id, index: nextIdx },
+      );
+    },
+    [activeHazard?.id],
+  );
 
   const handleOpenVisualSlideById = useCallback(
     (slideId: string) => {
       const idx = activeVisualSlides.findIndex((slide) => slide.id === slideId);
-      setLightboxSlideIndex(idx >= 0 ? idx : 0);
+      setLightboxState({ hazardId: activeHazard?.id, index: idx >= 0 ? idx : 0 });
     },
-    [activeVisualSlides],
+    [activeVisualSlides, activeHazard?.id],
   );
 
   /* ----- Handler ----- */
@@ -554,6 +918,128 @@ export default function HomePage() {
 
   const handleCloseEducation = useCallback((): void => setIsEducationOpen(false), []);
 
+  const handleSetRouteEndpoint = (
+    target: RoutePickTarget,
+    endpoint: RouteEndpoint | null,
+  ): void => {
+    routeRequestIdRef.current += 1;
+    if (target === 'ORIGIN') setRouteOrigin(endpoint);
+    else setRouteDestination(endpoint);
+    setRouteCalculation(null);
+    setRouteError(null);
+    setIsRouteLoading(false);
+  };
+
+  const handleStartRoutePick = (target: RoutePickTarget): void => {
+    setIsPickingLocation(false);
+    setRouteError(null);
+    setRoutePickTarget(target);
+  };
+
+  const handleCancelRoutePick = (): void => {
+    setRoutePickTarget(null);
+  };
+
+  const handlePickRouteEndpoint = (coordinates: LngLat): void => {
+    if (!routePickTarget) return;
+
+    handleSetRouteEndpoint(routePickTarget, {
+      label: routePickTarget === 'ORIGIN' ? 'Titik asal dari peta' : 'Titik tujuan dari peta',
+      coordinates,
+      source: 'PICKED',
+    });
+    setRoutePickTarget(null);
+  };
+
+  const handleSelectWatchlistRouteEndpoint = (
+    target: RoutePickTarget,
+    item: WatchlistItem,
+  ): void => {
+    handleSetRouteEndpoint(target, {
+      label: item.label,
+      coordinates: item.coordinates,
+      source: 'WATCHLIST',
+    });
+  };
+
+  const handleUseMyLocationAsOrigin = (): void => {
+    if (!userCoords) {
+      showToast('Lokasi pengguna belum tersedia.', 'warning');
+      return;
+    }
+
+    handleSetRouteEndpoint('ORIGIN', {
+      label: 'Lokasi saya',
+      coordinates: userCoords,
+      source: 'USER',
+    });
+  };
+
+  const handleClearRouteResult = (): void => {
+    routeRequestIdRef.current += 1;
+    setRouteCalculation(null);
+    setRouteError(null);
+    setIsRouteLoading(false);
+  };
+
+  const handleCalculateRoute = async (): Promise<void> => {
+    if (!routeOrigin || !routeDestination || isRouteLoading) return;
+
+    const origin = routeOrigin;
+    const destination = routeDestination;
+    const requestId = ++routeRequestIdRef.current;
+
+    setIsRouteLoading(true);
+    setRouteError(null);
+    setRouteCalculation(null);
+
+    try {
+      const response = await fetch('/api/route', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          origin: origin.coordinates,
+          destination: destination.coordinates,
+        }),
+      });
+
+      const payload: unknown = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        const message =
+          isRouteRecord(payload) && typeof payload.error === 'string'
+            ? payload.error
+            : `Routing gagal (HTTP ${response.status}).`;
+        throw new Error(message);
+      }
+
+      const route = parseRouteApiSuccess(payload);
+      if (requestId !== routeRequestIdRef.current) return;
+
+      setRouteCalculation({
+        origin,
+        destination,
+        candidates: route.candidates,
+        originSnapCoordinates: route.originSnapCoordinates,
+        destinationSnapCoordinates: route.destinationSnapCoordinates,
+        originToleranceKm: route.endpointTolerancesKm.origin,
+        destinationToleranceKm: route.endpointTolerancesKm.destination,
+        originSnapDistanceMeters: route.originSnapDistanceMeters,
+        destinationSnapDistanceMeters: route.destinationSnapDistanceMeters,
+        attribution: route.attribution,
+      });
+    } catch (error) {
+      if (requestId !== routeRequestIdRef.current) return;
+      setRouteError(
+        error instanceof Error ? error.message : 'Tidak dapat menghitung rute saat ini.',
+      );
+    } finally {
+      if (requestId === routeRequestIdRef.current) {
+        setIsRouteLoading(false);
+      }
+    }
+  };
+
   return (
     <main className="fixed inset-0 overflow-hidden bg-slate-950">
       {/* Gradient scrim untuk iOS notch area */}
@@ -588,6 +1074,12 @@ export default function HomePage() {
           setPickedCoords(null);
           setIsPickingLocation(false);
         }}
+        routePickTarget={routePickTarget}
+        onPickRouteEndpoint={handlePickRouteEndpoint}
+        onCancelRoutePick={handleCancelRoutePick}
+        routeAnalysis={routeAnalysisResult.analysis}
+        routeOrigin={routeOrigin}
+        routeDestination={routeDestination}
         onRequestMyLocation={handleRequestMyLocation}
         isLocatingUser={isLocatingUser}
       />
@@ -607,7 +1099,7 @@ export default function HomePage() {
             slides={activeVisualSlides}
             onOpenSlide={(idx) => setLightboxSlideIndex(idx)}
             onImageError={markBrokenUrl}
-            hidden={isPickingLocation || isEducationOpen || isPermissionModalOpen || isCardExpanded || isSimulationActive}
+            hidden={isPickingLocation || Boolean(routePickTarget) || isEducationOpen || isPermissionModalOpen || isCardExpanded || isSimulationActive}
           />
         }
       />
@@ -618,6 +1110,7 @@ export default function HomePage() {
         isPickingLocation={isPickingLocation}
         pickedCoords={pickedCoords}
         onStartPickLocation={() => {
+          setRoutePickTarget(null);
           setIsPickingLocation(true);
         }}
         onSetPickedCoords={(coords) => {
@@ -647,6 +1140,39 @@ export default function HomePage() {
         isLoading={isLoading}
       />
 
+      <RouteHazardPanel
+        origin={routeOrigin}
+        destination={routeDestination}
+        routePickTarget={routePickTarget}
+        routeAnalysis={routeAnalysisResult.analysis}
+        routeMeta={
+          routeCalculation
+            ? {
+                originSnapDistanceMeters: routeCalculation.originSnapDistanceMeters,
+                destinationSnapDistanceMeters: routeCalculation.destinationSnapDistanceMeters,
+                attribution: routeCalculation.attribution,
+                candidateCount: routeAnalysisResult.candidateCount,
+                selectedCandidateIndex: routeAnalysisResult.selectedCandidateIndex,
+                allCandidatesImpacted: routeAnalysisResult.allCandidatesImpacted,
+              }
+            : null
+        }
+        isSimulationActive={isSimulationActive}
+        sourceStatuses={hazardSources}
+        lastUpdatedAt={lastUpdatedAt}
+        isLive={isLive}
+        hasUserLocation={Boolean(userCoords)}
+        isRouting={isRouteLoading}
+        error={routeError ?? routeAnalysisResult.error}
+        watchlist={watchlist}
+        onStartPick={handleStartRoutePick}
+        onUseMyLocationAsOrigin={handleUseMyLocationAsOrigin}
+        onSelectWatchlistEndpoint={handleSelectWatchlistRouteEndpoint}
+        onClearEndpoint={(target) => handleSetRouteEndpoint(target, null)}
+        onCalculate={() => void handleCalculateRoute()}
+        onClearRoute={handleClearRouteResult}
+      />
+
       <EducationDrawer
         isOpen={isEducationOpen}
         onClose={handleCloseEducation}
@@ -664,14 +1190,16 @@ export default function HomePage() {
         slides={activeVisualSlides}
         onOpenSlide={(idx) => setLightboxSlideIndex(idx)}
         onImageError={markBrokenUrl}
-        hidden={isPickingLocation || isEducationOpen || isPermissionModalOpen || isSimulationActive}
+        hidden={isPickingLocation || Boolean(routePickTarget) || isEducationOpen || isPermissionModalOpen || isSimulationActive}
       />
 
       <VisualLightboxModal
         slides={activeVisualSlides}
         activeIndex={lightboxSlideIndex}
-        onChangeIndex={setLightboxSlideIndex}
-        onClose={() => setLightboxSlideIndex(null)}
+        onChangeIndex={(nextIdx) =>
+          setLightboxState({ hazardId: activeHazard?.id, index: nextIdx })
+        }
+        onClose={() => setLightboxState(null)}
         onImageError={markBrokenUrl}
       />
 
