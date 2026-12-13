@@ -1,4 +1,5 @@
 'use client';
+import { createPortal } from 'react-dom';
 
 import type { KrbMatch } from '@/types/hazard';
 
@@ -241,42 +242,35 @@ function buildEmergencyShareMessage(params: {
 
 function buildWatchlistShareMessage(evaluation: WatchlistEvaluation): string {
   const { item, status, nearestHazard, distanceKm, isInsideDangerZone, krbMatch } = evaluation;
+
+  const reportUrl = buildOgReportUrl({
+    hazard: nearestHazard?.id,
+    loc: item.label,
+    s: status,
+    d: distanceKm !== null ? distanceKm.toFixed(1) : undefined,
+    dir: isInsideDangerZone ? 'Segera Evakuasi' : 'Luar Radius',
+  });
+
   const lines: string[] = [
-    `*PANTAUAN LOKASI KELUARGA — SIGAP MAGMA*`,
-    `• Lokasi: *${item.label}*`,
+    '*SIGAP MAGMA — Pantauan Lokasi Keluarga*',
+    reportUrl,
+    '',
+    `• Titik Pantau: *${item.label}*`,
     `• Status Keamanan: *${status}*`,
   ];
 
   if (krbMatch) {
-    lines.push(`• Zona Geologi PVMBG: *${krbMatch.label}*`);
+    lines.push(`• Zona Geologi: *${krbMatch.label}*`);
   }
+
   if (nearestHazard && distanceKm !== null) {
     lines.push(
-      `• Bencana Terdekat: ${nearestHazard.title} (${formatKm(distanceKm)} — ${isInsideDangerZone ? 'di dalam zona bahaya' : 'di luar zona bahaya'})`,
+      `• Bencana Terdekat: *${nearestHazard.title}* (${formatKm(distanceKm)} • ${isInsideDangerZone ? 'di DALAM radius bahaya' : 'di luar radius bahaya'})`,
     );
   }
-  const [wLng, wLat] = item.coordinates;
-  const [hLng, hLat] = nearestHazard?.coordinates ?? item.coordinates;
-  const reportUrl = buildOgReportUrl({
-    hazard: nearestHazard?.id,
-    title: `Pantauan: ${item.label}`,
-    cat: nearestHazard ? CATEGORY_META[nearestHazard.category].label : 'Titik Pantau Keluarga',
-    catCode: nearestHazard?.category,
-    krb: krbMatch?.level,
-    krbLabel: krbMatch?.label,
-    sev: nearestHazard?.severity ?? status,
-    rad: nearestHazard ? nearestHazard.radiusKm.toFixed(1) : '4.0',
-    dist: distanceKm !== null ? distanceKm.toFixed(2) : undefined,
-    status,
-    dir: isInsideDangerZone ? 'Segera Evakuasi' : 'Di Luar Zona Bahaya',
-    hlat: hLat.toFixed(5),
-    hlng: hLng.toFixed(5),
-    lat: wLat.toFixed(5),
-    lng: wLng.toFixed(5),
-  });
 
-  lines.splice(1, 0, reportUrl);
   lines.push(`• Titik Peta: ${buildGoogleMapsPinUrl(item.coordinates)}`);
+
   return lines.join('\n');
 }
 
@@ -534,6 +528,18 @@ function VolcanoBulletinSection({
 }) {
   const [showAllVars, setShowAllVars] = useState(false);
   const [isVenPhotoBroken, setIsVenPhotoBroken] = useState(false);
+  const [isVenPreviewOpen, setIsVenPreviewOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isVenPreviewOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsVenPreviewOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isVenPreviewOpen]);
 
   useEffect(() => {
     setIsVenPhotoBroken(false);
@@ -622,11 +628,11 @@ function VolcanoBulletinSection({
             {latestVen.visualDescription}
           </p>
           {latestVen.photoUrl && !isVenPhotoBroken ? (
-            <a
-              href={latestVen.photoUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-2 block overflow-hidden rounded-lg border border-orange-200/80 bg-slate-900"
+            <button
+              type="button"
+              onClick={() => setIsVenPreviewOpen(true)}
+              aria-label={`Perbesar dokumentasi erupsi ${latestVen.volcanoName}`}
+              className="group relative mt-2 block aspect-[16/9] w-full cursor-zoom-in overflow-hidden rounded-lg border border-orange-200/80 bg-slate-900 text-left"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -634,10 +640,71 @@ function VolcanoBulletinSection({
                 alt={`Dokumentasi erupsi ${latestVen.volcanoName}`}
                 loading="lazy"
                 onError={() => setIsVenPhotoBroken(true)}
-                className="aspect-[16/9] w-full object-cover"
+                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
               />
-            </a>
+              <span className="pointer-events-none absolute bottom-2 right-2 rounded-md bg-slate-950/75 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+                Ketuk perbesar
+              </span>
+            </button>
           ) : null}
+
+          {isVenPreviewOpen && latestVen.photoUrl && typeof document !== 'undefined'
+            ? createPortal(
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={`Dokumentasi Letusan Terkini ${latestVen.volcanoName}`}
+                  onClick={() => setIsVenPreviewOpen(false)}
+                  className="fixed inset-0 z-[1200] flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm"
+                >
+                  <div
+                    onClick={(event) => event.stopPropagation()}
+                    className="relative flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-orange-300/30 bg-slate-900 text-white shadow-2xl"
+                  >
+                    <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded bg-orange-500/20 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-orange-300 ring-1 ring-inset ring-orange-400/30">
+                            Dokumentasi VEN
+                          </span>
+                          <span className="truncate text-xs font-semibold text-slate-300">
+                            {latestVen.localDatetime} {latestVen.timeZone}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-sm font-bold text-white">
+                          {latestVen.volcanoName}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsVenPreviewOpen(false)}
+                        aria-label="Tutup pratinjau dokumentasi VEN"
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-800 text-slate-200 transition hover:bg-slate-700 hover:text-white"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    <div className="flex min-h-0 flex-1 items-center justify-center bg-black p-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={latestVen.photoUrl}
+                        alt={`Dokumentasi erupsi ${latestVen.volcanoName}`}
+                        className="max-h-[62dvh] w-auto max-w-full rounded-lg object-contain"
+                      />
+                    </div>
+
+                    <div className="border-t border-slate-800 bg-slate-900/95 px-4 py-3 text-xs leading-relaxed text-slate-200">
+                      <p>{latestVen.visualDescription}</p>
+                      <p className="mt-1.5 font-mono text-[10px] text-slate-400">
+                        Sumber Resmi: MAGMA Indonesia — PVMBG
+                      </p>
+                    </div>
+                  </div>
+                </div>,
+                document.body,
+              )
+            : null}
         </div>
       ) : null}
 
@@ -712,12 +779,12 @@ function ObservationVisualCard({
 
   return (
     <div className="mb-3 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-      <div className="flex items-center justify-between border-b border-slate-200/80 bg-white px-3 py-2">
+      <div className="flex flex-col gap-0.5 border-b border-slate-200/80 bg-white px-3 py-2 md:flex-row md:items-center md:justify-between">
         <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-          <Camera className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
-          Observasi Visual POS PGA
+          <Camera className="h-3.5 w-3.5 shrink-0 text-sky-600" aria-hidden="true" />
+          <span>Observasi Visual POS PGA</span>
         </span>
-        <span className="font-mono text-[10px] text-slate-400">magma.vsi.esdm.go.id</span>
+        <span className="pl-5 font-mono text-[10px] text-slate-400 md:pl-0">magma.vsi.esdm.go.id</span>
       </div>
 
       {imageUrl && !hasImageError ? (
@@ -1956,6 +2023,28 @@ export function FloatingCard({
                 const ashAnalysis = buildAshPlumeAnalysis(activeHazard, userCoords);
                 const plume = activeHazard.ashPlume;
                 if (!ashAnalysis || !plume) return null;
+                const rawCode = plume.colorCode?.trim();
+                const upperCode = rawCode?.toUpperCase() ?? '';
+                const codeBadgeClass =
+                  upperCode === 'RED'
+                    ? 'bg-red-100 text-red-900 ring-red-300'
+                    : upperCode === 'ORANGE'
+                      ? 'bg-orange-100 text-orange-900 ring-orange-300'
+                      : upperCode === 'YELLOW'
+                        ? 'bg-amber-100 text-amber-900 ring-amber-300'
+                        : upperCode === 'GREEN'
+                          ? 'bg-emerald-100 text-emerald-900 ring-emerald-300'
+                          : 'bg-amber-900/10 text-amber-950 ring-amber-900/20';
+                const codeDotClass =
+                  upperCode === 'RED'
+                    ? 'bg-red-600'
+                    : upperCode === 'ORANGE'
+                      ? 'bg-orange-500'
+                      : upperCode === 'YELLOW'
+                        ? 'bg-amber-500'
+                        : upperCode === 'GREEN'
+                          ? 'bg-emerald-600'
+                          : 'bg-amber-700';
                 return (
                   <div
                     className={`rounded-xl border p-3 text-xs ${
@@ -1965,13 +2054,18 @@ export function FloatingCard({
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-bold text-amber-900">
+                      <span className="inline-flex min-w-0 items-center gap-1.5 font-bold text-amber-900">
                         <Wind className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
-                        Sebaran Abu VONA (PVMBG)
+                        <span className="truncate">
+                          Sebaran Abu VONA <span className="hidden sm:inline">(PVMBG)</span>
+                        </span>
                       </span>
-                      {plume.colorCode ? (
-                        <span className="rounded-md bg-amber-900/10 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-amber-950">
-                          VONA {plume.colorCode}
+                      {rawCode ? (
+                        <span
+                          className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase ring-1 ring-inset ${codeBadgeClass}`}
+                        >
+                          <span className={`h-1.5 w-1.5 rounded-full ${codeDotClass}`} aria-hidden="true" />
+                          {rawCode}
                         </span>
                       ) : null}
                     </div>

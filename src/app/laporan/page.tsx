@@ -18,12 +18,14 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const resolved = await searchParams;
   const hazardId = firstParam(resolved, 'hazard');
+  const locationLabel = firstParam(resolved, 'loc');
   const matchedHazard = await findCachedHazardById(hazardId);
 
-  const title =
+  const baseTitle =
     matchedHazard?.title ??
     firstParam(resolved, 'title') ??
     'Pusat Laporan Status Kebencanaan — SIGAP MAGMA';
+  const title = locationLabel ? `Pantauan ${locationLabel}: ${baseTitle}` : baseTitle;
   const category = matchedHazard
     ? CATEGORY_META[matchedHazard.category].label
     : (firstParam(resolved, 'cat') ?? 'Kebencanaan Geologi');
@@ -34,11 +36,11 @@ export async function generateMetadata({
 
   const ogQuery = new URLSearchParams();
   if (hazardId) ogQuery.set('hazard', hazardId);
+  if (locationLabel) ogQuery.set('loc', locationLabel);
   if (status) ogQuery.set('s', status);
   if (distance) ogQuery.set('d', distance);
   if (direction) ogQuery.set('dir', direction);
 
-  // Fallback jika hazardId sudah tidak aktif di feed live
   if (!matchedHazard) {
     for (const key of ['title', 'cat', 'catCode', 'sev', 'rad', 'hlat', 'hlng', 'lat', 'lng', 'bearing', 'esc', 'walk', 'krb']) {
       const val = firstParam(resolved, key);
@@ -54,6 +56,7 @@ export async function generateMetadata({
 
   const pageQuery = new URLSearchParams();
   if (hazardId) pageQuery.set('hazard', hazardId);
+  if (locationLabel) pageQuery.set('loc', locationLabel);
   if (status) pageQuery.set('s', status);
   if (distance) pageQuery.set('d', distance);
   if (direction) pageQuery.set('dir', direction);
@@ -71,6 +74,7 @@ export async function generateMetadata({
       : null;
 
   const descriptionParts = [
+    locationLabel ? `Titik Pantau: ${locationLabel}` : null,
     `${category} (${severity})`,
     ashSummary,
     `Status Lokasi: ${status}`,
@@ -91,8 +95,8 @@ export async function generateMetadata({
       images: [
         {
           url: ogImageUrl,
-          width: 1200,
-          height: 630,
+          width: 1080,
+          height: 1080,
           type: 'image/png',
           alt: `Peta Zona Aman — ${title}`,
         },
@@ -114,12 +118,14 @@ async function LaporanResolved({
 }) {
   const resolved = await searchParams;
   const hazardId = firstParam(resolved, 'hazard');
+  const locationLabel = firstParam(resolved, 'loc');
   const matchedHazard = await findCachedHazardById(hazardId);
+  const baseTitle = matchedHazard?.title ?? firstParam(resolved, 'title');
 
   return (
     <LaporanHubClient
       selectedHazardId={hazardId}
-      selectedTitle={matchedHazard?.title ?? firstParam(resolved, 'title')}
+      selectedTitle={locationLabel && baseTitle ? `Pantauan ${locationLabel} — ${baseTitle}` : baseTitle}
       selectedCategory={
         matchedHazard ? CATEGORY_META[matchedHazard.category].label : firstParam(resolved, 'cat')
       }
