@@ -171,6 +171,9 @@ Sesuai **Bagian 9 Lampiran Ketentuan Teknis dan Keamanan MAGMA API Hackathon 202
    MAGMA_API_BASE_URL=https://magma.esdm.go.id/api/v1
    MAGMA_APP_ID=isi_app_id_tim_anda
    MAGMA_SECRET_KEY=isi_secret_key_tim_anda
+   # Opsional jika menggunakan bearer token statis atau domain publik khusus:
+   # MAGMA_BEARER_TOKEN=
+   # NEXT_PUBLIC_SITE_URL=[https://domain-produksi-anda.example](https://domain-produksi-anda.example)
    ```
 
 4. **Jalankan server pengembangan (*development*):**
@@ -179,7 +182,9 @@ Sesuai **Bagian 9 Lampiran Ketentuan Teknis dan Keamanan MAGMA API Hackathon 202
    ```
    Buka `http://localhost:3000` di peramban.
 
-5. **Bangun versi produksi (*production build*) & audit keamanan:**
+5. **Lint, bangun versi produksi (*production build*) & audit keamanan:**
+   ```bash
+   npm run lint (*production build*) & audit keamanan:**
    ```bash
    npm run build
    npm run start
