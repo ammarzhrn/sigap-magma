@@ -1989,7 +1989,7 @@ export function FloatingCard({
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 font-bold text-amber-900">
                         <Wind className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
-                        Vektor Arah Abu VONA
+                        Sebaran Abu VONA (PVMBG)
                       </span>
                       {plume.colorCode ? (
                         <span className="rounded-md bg-amber-900/10 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-amber-950">
@@ -1998,21 +1998,20 @@ export function FloatingCard({
                       ) : null}
                     </div>
                     <p className="mt-1.5 leading-relaxed">
-                      Arah angin sesuai VONA PVMBG: <span className="font-bold">{plume.directionLabelId}</span>
+                      Arah sebaran abu: <span className="font-bold">{plume.directionLabelId}</span>
                       {plume.ashHeightAsl
-                        ? ` · Tinggi kolom abu ${plume.ashHeightAsl.toLocaleString('id-ID')} mdpl`
+                        ? ` · Tinggi kolom abu: ${plume.ashHeightAsl.toLocaleString('id-ID')} mdpl`
                         : ''}
                       .
                     </p>
                     {ashAnalysis.isUserInAshSector ? (
                       <p className="mt-1.5 rounded-lg bg-amber-100/90 px-2.5 py-1.5 font-semibold text-amber-950">
-                        Lokasi Anda berada di sektor arah angin abu VONA ({ashAnalysis.distanceFromVentKm} km dari kawah). Gunakan masker pelindung dan tutup penampungan air.
+                        Lokasi Anda berada di sektor arah angin abu VONA. Gunakan masker pelindung dan tutup penampungan air.
                       </p>
-                    ) : (
-                      <p className="mt-1 text-[11px] text-slate-600">
-                        Vektor arah angin diproyeksikan dari kawah menuju {plume.directionLabelId} (skala visual {ashAnalysis.zones[0]?.rangeLabel.match(/[d.,]+ km/)?.[0] ?? 'peta'}).
-                      </p>
-                    )}
+                    ) : null}
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      Panjang sektor pada peta sekadar ilustrasi arah angin, bukan batas jarak sebaran abu resmi.
+                    </p>
                   </div>
                 );
               })() : null}

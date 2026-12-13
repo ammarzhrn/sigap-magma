@@ -318,9 +318,9 @@ export function buildAshPlumeAnalysis(
     {
       id: 'NEAR',
       label: 'Vektor Arah Sebaran Abu VONA',
-      rangeLabel: `Arah ${plume.directionLabelId} (skala visual ${visualReachKm} km)`,
+      rangeLabel: `Arah ${plume.directionLabelId} · Ilustrasi arah angin VONA`,
       impactSummary:
-        'Proyeksi arah angin sesuai laporan resmi VONA PVMBG. Jarak sebaran aktual di lapangan bergantung pada kecepatan angin & intensitas erupsi.',
+        'Ilustrasi arah angin berdasarkan data resmi VONA PVMBG (bukan batas jarak sebaran abu resmi).',
       geometry: coneGeometry,
     },
   ];

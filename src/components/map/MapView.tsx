@@ -137,12 +137,13 @@ const ASH_AXIS_STYLE: PathOptions = {
   interactive: false,
 };
 
-function getAshTipIcon(directionLabel: string): L.DivIcon {
+function getAshTipIcon(directionLabel: string, ashHeightAsl?: number): L.DivIcon {
+  const heightTag = ashHeightAsl ? ` · ${ashHeightAsl.toLocaleString('id-ID')} mdpl` : '';
   return L.divIcon({
     className: 'sigap-divicon',
-    html: `<div style="display:inline-flex;align-items:center;gap:4px;background:rgba(124,45,18,0.92);color:#fff;font-size:10px;font-weight:700;padding:3px 8px;border-radius:9999px;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,0.28);border:1px solid rgba(255,255,255,0.25);">Arah Abu VONA → ${directionLabel}</div>`,
-    iconSize: new L.Point(148, 24),
-    iconAnchor: new L.Point(74, 12),
+    html: `<div style="display:inline-flex;align-items:center;gap:4px;background:rgba(124,45,18,0.92);color:#fff;font-size:10px;font-weight:700;padding:3px 8px;border-radius:9999px;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,0.28);border:1px solid rgba(255,255,255,0.25);">Arah Abu: ${directionLabel}${heightTag}</div>`,
+    iconSize: new L.Point(176, 24),
+    iconAnchor: new L.Point(88, 12),
   });
 }
 
@@ -938,9 +939,15 @@ export function MapView({
               >
                 <Tooltip sticky>
                   <div className="text-xs">
-                    <p className="font-bold">{zone.label}</p>
-                    <p className="text-[11px] opacity-85">
-                      {zone.rangeLabel} · Sumber: VONA PVMBG
+                    <p className="font-bold">Arah Sebaran Abu VONA: {ashPlumeAnalysis.plume.directionLabelId}</p>
+                    <p className="text-[11px] opacity-90">
+                      {ashPlumeAnalysis.plume.ashHeightAsl
+                        ? `Tinggi kolom abu: ${ashPlumeAnalysis.plume.ashHeightAsl.toLocaleString('id-ID')} mdpl`
+                        : 'Tinggi kolom abu: sesuai laporan VONA'}
+                      {ashPlumeAnalysis.plume.colorCode ? ` · VONA ${ashPlumeAnalysis.plume.colorCode}` : ''}
+                    </p>
+                    <p className="text-[10px] opacity-80">
+                      Panjang sektor sekadar ilustrasi arah angin (bukan batas jarak sebaran abu resmi).
                     </p>
                   </div>
                 </Tooltip>
@@ -954,7 +961,7 @@ export function MapView({
             <Marker
               key={`ash-tip-${selectedHazard.id}-${ashPlumeAnalysis.plume.bearingDeg}`}
               position={toLatLng(ashPlumeAnalysis.tipCoords)}
-              icon={getAshTipIcon(ashPlumeAnalysis.plume.directionLabelId)}
+              icon={getAshTipIcon(ashPlumeAnalysis.plume.directionLabelId, ashPlumeAnalysis.plume.ashHeightAsl)}
               interactive={false}
             />
           </>
