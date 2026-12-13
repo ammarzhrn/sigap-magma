@@ -114,11 +114,6 @@ export function RouteHazardPanel({
     onOpenChange?.(next);
   };
 
-  // Sembunyikan panel sementara saat mode pilih titik peta aktif agar peta terbuka penuh
-  if (routePickTarget) {
-    return null;
-  }
-
   const formattedUpdatedAt =
     lastUpdatedAt && Number.isFinite(Date.parse(lastUpdatedAt))
       ? new Date(lastUpdatedAt).toLocaleString('id-ID')
@@ -155,7 +150,9 @@ export function RouteHazardPanel({
       {isOpen ? (
         <section
           aria-label="Analisis bahaya sepanjang rute"
-          className="fixed inset-x-2 bottom-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] top-auto z-[475] flex max-h-[min(78dvh,680px)] w-auto flex-col overflow-hidden overscroll-contain rounded-2xl border border-slate-200/90 bg-white/95 shadow-2xl backdrop-blur-xl md:inset-x-auto md:right-4 md:top-[calc(var(--sigap-topbar-bottom,68px)+0.5rem)] md:bottom-auto md:max-h-[calc(100dvh-var(--sigap-topbar-bottom,68px)-1rem)] md:w-[23.5rem]"
+          className={`fixed inset-x-2 bottom-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] top-auto z-[475] ${
+            routePickTarget ? 'hidden md:flex' : 'flex'
+          } max-h-[min(78dvh,680px)] w-auto flex-col overflow-hidden overscroll-contain rounded-2xl border border-slate-200/90 bg-white/95 shadow-2xl backdrop-blur-xl md:inset-x-auto md:right-4 md:top-[calc(var(--sigap-topbar-bottom,68px)+0.5rem)] md:bottom-auto md:max-h-[calc(100dvh-var(--sigap-topbar-bottom,68px)-1rem)] md:w-[23.5rem]`}
         >
           <header className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200/90 bg-slate-50/70 px-4 py-3">
             <div className="flex min-w-0 items-center gap-2.5">
