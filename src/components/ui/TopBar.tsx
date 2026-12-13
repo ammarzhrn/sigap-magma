@@ -142,9 +142,7 @@ export function TopBar({
 
           {/* Segmented toggle + tombol desktop */}
           <div className="pointer-events-auto flex items-center gap-2">
-            <div className="hidden md:block">
-              <PWAInstallPrompt />
-            </div>
+            <PWAInstallPrompt />
 
             <div
               role="radiogroup"

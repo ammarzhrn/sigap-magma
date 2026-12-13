@@ -1124,7 +1124,7 @@ export default function HomePage() {
             slides={activeVisualSlides}
             onOpenSlide={(idx) => setLightboxSlideIndex(idx)}
             onImageError={markBrokenUrl}
-            hidden={isPickingLocation || Boolean(routePickTarget) || isEducationOpen || isPermissionModalOpen || isCardExpanded || isSimulationActive}
+            hidden={isPickingLocation || Boolean(routePickTarget) || isEducationOpen || isPermissionModalOpen || isCardExpanded || isSimulationActive || isRoutePanelOpen}
           />
         }
       />
