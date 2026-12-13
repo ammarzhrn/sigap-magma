@@ -267,12 +267,18 @@ function flyToWithInsets(map: L.Map, target: L.LatLng, zoom: number): void {
   const prefersReducedMotion =
     typeof window !== 'undefined' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (prefersReducedMotion || distanceMeters > 400_000) {
+  if (prefersReducedMotion) {
     map.setView(shiftedCenter, zoom, { animate: false });
     return;
   }
+  const adaptiveDuration =
+    distanceMeters > 800_000
+      ? 1.25
+      : distanceMeters > 250_000
+        ? 1.0
+        : Math.min(FLY_DURATION_SECONDS, 0.85);
   map.flyTo(shiftedCenter, zoom, {
-    duration: Math.min(FLY_DURATION_SECONDS, 0.9),
+    duration: adaptiveDuration,
     easeLinearity: 0.35,
   });
 }

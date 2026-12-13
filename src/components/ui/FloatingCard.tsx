@@ -1921,7 +1921,17 @@ export function FloatingCard({
                 type="button"
                 aria-pressed={isSafeZoneVisible}
                 disabled={!safeZone}
-                onClick={() => onSafeZoneVisibleChange(!isSafeZoneVisible)}
+                onClick={() => {
+                  const next = !isSafeZoneVisible;
+                  if (
+                    next &&
+                    typeof window !== 'undefined' &&
+                    !window.matchMedia('(min-width: 768px)').matches
+                  ) {
+                    setIsExpanded(false);
+                  }
+                  onSafeZoneVisibleChange(next);
+                }}
                 className={`flex h-11 w-full items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-500/30 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 ${
                   isSafeZoneVisible
                     ? 'bg-emerald-600 text-white hover:bg-emerald-700'
