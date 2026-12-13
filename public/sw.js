@@ -63,8 +63,7 @@ self.addEventListener('fetch', (event) => {
     if (
       event.request.destination === 'script' ||
       event.request.destination === 'style' ||
-      event.request.destination === 'image' ||
-      event.request.destination === 'document'
+      event.request.destination === 'image'
     ) {
       event.respondWith(
         caches.match(event.request)
