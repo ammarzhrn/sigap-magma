@@ -5,12 +5,14 @@ type JsonRecord = Record<string, unknown>;
 
 export interface ArchiveHazardItem {
   id: string;
+  endpointType: 'ground-movement' | 'earthquake-tsunami';
   category: 'GERAKAN_TANAH' | 'GEMPA_TSUNAMI';
   title: string;
   province: string | null;
   regency: string | null;
   occurredAt: string;
   summary: string;
+  fullText: string;
   severityLabel: string;
 }
 
@@ -24,11 +26,16 @@ function asString(value: unknown): string | null {
 
 function stripHtml(raw: string): string {
   return raw
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n\n')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/gi, ' ')
     .replace(/&deg;/gi, '°')
     .replace(/&amp;/gi, '&')
-    .replace(/\s+/g, ' ')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
@@ -41,6 +48,43 @@ function extractArray(payload: unknown): unknown[] {
     }
   }
   return [];
+}
+
+function formatReadableDate(raw: string | null): string {
+  if (!raw) return 'Terkini';
+  const parsed = Date.parse(raw);
+  if (!Number.isFinite(parsed)) return raw;
+  return new Date(parsed).toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function combineAvailableText(raw: JsonRecord, fallback: string): string {
+  const keys = [
+    'deskripsi',
+    'description',
+    'kondisi_daerah',
+    'geologi',
+    'penyebab',
+    'dampak',
+    'tanggapan',
+    'rekomendasi',
+    'keterangan',
+  ];
+  const parts: string[] = [];
+  const seen = new Set<string>();
+  for (const k of keys) {
+    const val = asString(raw[k]);
+    if (!val) continue;
+    const cleaned = stripHtml(val);
+    if (cleaned && !seen.has(cleaned)) {
+      seen.add(cleaned);
+      parts.push(cleaned);
+    }
+  }
+  return parts.length > 0 ? parts.join('\n\n') : fallback;
 }
 
 export async function GET(): Promise<NextResponse> {
@@ -75,19 +119,23 @@ export async function GET(): Promise<NextResponse> {
           asString(raw.judul) ??
           (regency ? `Gerakan Tanah — ${regency}` : `Kejadian Gerakan Tanah #${idx + 1}`);
 
+        const fullText = combineAvailableText(
+          raw,
+          'Tanggapan kejadian gerakan tanah oleh tim tanggap darurat PVMBG.',
+        );
+
         items.push({
-          id: asString(raw.id) ?? `gm-${idx}`,
+          id: asString(raw.id) ?? String(raw.id ?? `gm-${idx}`),
+          endpointType: 'ground-movement',
           category: 'GERAKAN_TANAH',
           title: stripHtml(title),
           province,
           regency,
-          occurredAt: asString(raw.tanggal) ?? asString(raw.created_at) ?? new Date().toISOString(),
-          summary: stripHtml(
-            asString(raw.deskripsi) ??
-              asString(raw.dampak) ??
-              asString(raw.keterangan) ??
-              'Tanggapan kejadian gerakan tanah oleh tim PVMBG.',
+          occurredAt: formatReadableDate(
+            asString(raw.tanggal) ?? asString(raw.iso_datetime) ?? asString(raw.created_at),
           ),
+          summary: fullText.split('\n\n')[0] ?? fullText,
+          fullText,
           severityLabel: asString(raw.potensi) ?? 'Tanggapan Gerakan Tanah',
         });
       });
@@ -104,20 +152,26 @@ export async function GET(): Promise<NextResponse> {
           ? `Gempabumi ${magnitude ? `M ${magnitude} — ` : ''}${location}`
           : `Kajian Gempabumi #${idx + 1}`;
 
+        const fullText = combineAvailableText(
+          raw,
+          'Kajian sumber gempabumi dan potensi bahaya ikutan oleh tim PVMBG.',
+        );
+
         items.push({
-          id: asString(raw.id) ?? `eq-${idx}`,
+          id: asString(raw.id) ?? String(raw.id ?? `eq-${idx}`),
+          endpointType: 'earthquake-tsunami',
           category: 'GEMPA_TSUNAMI',
           title: stripHtml(title),
           province: asString(raw.provinsi),
           regency: asString(raw.kabupaten),
-          occurredAt:
-            asString(raw.tanggal) ?? asString(raw.waktu) ?? asString(raw.created_at) ?? new Date().toISOString(),
-          summary: stripHtml(
-            asString(raw.deskripsi) ??
-              asString(raw.tanggapan) ??
-              asString(raw.keterangan) ??
-              'Kajian sumber gempabumi dan potensi bahaya ikutan oleh PVMBG.',
+          occurredAt: formatReadableDate(
+            asString(raw.tanggal) ??
+              asString(raw.waktu) ??
+              asString(raw.iso_datetime) ??
+              asString(raw.created_at),
           ),
+          summary: fullText.split('\n\n')[0] ?? fullText,
+          fullText,
           severityLabel: magnitude ? `Magnitudo ${magnitude}` : 'Kajian Gempa & Tsunami',
         });
       });
